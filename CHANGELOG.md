@@ -1,0 +1,50 @@
+# Changelog
+
+## [Unreleased]
+
+All 63 rules planned for the first release. A clean folder can be "ready" now.
+
+- Security: credentials written in a migration, and triggers that are switched
+  off. Passwords and API keys are masked in every report.
+- Performance: foreign keys without an index, duplicate indexes, json instead of
+  jsonb, data moved inside a migration.
+- Design: integer primary keys, tables without one, timestamp without a time
+  zone, char, money, serial, unlogged tables, names over 63 bytes (counted in
+  bytes, so Turkish letters count twice) and names that need quotes.
+  `design.prefer-text` is opt-in: `--enable design.prefer-text`.
+- Process: files your migration tool silently skips, versions used twice or out
+  of order, merged migrations that were edited, BEGIN without COMMIT, COMMIT
+  inside a tool's transaction, and psql commands.
+- Questions that need the whole picture, such as "is there an index for this
+  foreign key", are asked after the last migration.
+- 12 data rules: dropped tables and columns, TRUNCATE, CASCADE with the names of
+  what goes with it, types that can't hold the old values, NOT NULL without a
+  default, uniqueness on data that may have duplicates. Where the data decides,
+  the finding has a query to run on production first.
+- A rename that an ORM wrote as DROP and ADD is recognized, because it silently
+  loses the column's values.
+- 2 compatibility rules: renames and dropped defaults that break the app version
+  still running during the deploy.
+- `-- stablgo:ignore rule reason="…" until=2027-03-31` accepts a finding. It
+  stays in the report with its reason. The ignore comments of squawk, eugene and
+  pg-migration-lint work too.
+
+- 25 lock rules, each with the SQL that does the same thing safely, written for
+  your migration tool. They know which lock every command takes, whom it
+  blocks, and what differs between PostgreSQL 12 and 19 (REPACK included).
+- The schema is rebuilt from earlier migrations, so a new table or a widened
+  varchar causes no false alarm.
+- goose, dbmate, sql-migrate, Atlas, Liquibase, Prisma, Drizzle,
+  golang-migrate, Flyway and Supabase files are recognized; "down" sections and
+  undo files are left out.
+- `--base main` checks only what a branch changed.
+
+- PostgreSQL 17's own parser, embedded as WebAssembly: no CGO, no PostgreSQL
+  install. The compiled parser is cached, so only the first run is slow.
+- Reads `.sql` files statement by statement. A statement that can't be parsed
+  is reported with its line and never hides the ones around it.
+- Reports as terminal output, JSON, SARIF, Markdown, JUnit, HTML and an SVG
+  badge, in English or Turkish. Passwords in migrations are masked.
+- CI gates `--fail-on` and `--min-coverage`, baselines, and a
+  `.stablgo.yml` config with expiring ignore entries.
+- An interactive mode when started by double-click, and `stablgo install`.

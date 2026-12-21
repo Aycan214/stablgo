@@ -1,0 +1,260 @@
+package rules
+
+import (
+	"slices"
+
+	pg "github.com/pganalyze/pg_query_go/v6"
+
+	"github.com/Aycan214/stablgo/internal/i18n"
+	"github.com/Aycan214/stablgo/internal/pgmodel"
+	"github.com/Aycan214/stablgo/internal/scanner"
+	"github.com/Aycan214/stablgo/internal/sources"
+)
+
+// wait describes who waits for a lock, and for how long.
+func wait(e pgmodel.Effect) string {
+	if e.Blocks.Reads {
+		switch e.Work {
+		case pgmodel.Scan:
+			return i18n.Tf("%s on %s: reads and writes wait while all rows are read", e.Lock, e.Object)
+		case pgmodel.Build:
+			return i18n.Tf("%s on %s: reads and writes wait while the index is built", e.Lock, e.Object)
+		case pgmodel.Rewrite:
+			return i18n.Tf("%s on %s: reads and writes wait while it is rewritten", e.Lock, e.Object)
+		}
+		return i18n.Tf("%s on %s: brief, but reads and writes queue behind it", e.Lock, e.Object)
+	}
+	switch e.Work {
+	case pgmodel.Scan:
+		return i18n.Tf("%s on %s: writes wait while all rows are read", e.Lock, e.Object)
+	case pgmodel.Build:
+		return i18n.Tf("%s on %s: writes wait while the index is built", e.Lock, e.Object)
+	}
+	return i18n.Tf("%s on %s: brief, but writes queue behind it", e.Lock, e.Object)
+}
+
+// concurrently holds the actions PostgreSQL refuses in a transaction block.
+var concurrently = map[string]bool{"create-index-concurrently": true, "drop-index-concurrently": true, "reindex-concurrently": true,
+	"alter-table.detach-partition-concurrently": true, "repack-concurrently": true}
+
+// avoidable holds the actions whose own rule replaces the blocking lock, so a
+// lock_timeout for it would be a second finding about the same thing. Nobody
+// writes to a materialized view, so its concurrent refresh is here as well.
+var avoidable = map[string]bool{"create-index": true, "drop-index": true, "reindex": true, "alter-table.detach-partition": true,
+	"vacuum-full": true, "cluster": true, "repack": true, "refresh-matview": true, "refresh-matview-concurrently": true}
+
+func (f *File) checkLocks() {
+	for _, a := range f.actions {
+		f.checkAction(a)
+	}
+	if value := f.usesAdded(); value != "" {
+		a := pgmodel.Action{Name: value}
+		_, certain := f.transaction()
+		f.report(enumAddValue, a, i18n.Tf("'%s' was added earlier in this transaction", value), sure(certain))
+	}
+	f.checkLongHold()
+	f.checkLockTimeout()
+}
+
+// sure raises a finding to confirmed when nothing about it is a guess.
+func sure(certain bool) func(*scanner.Finding) {
+	return func(x *scanner.Finding) {
+		if certain {
+			x.Confidence = scanner.ConfidenceConfirmed
+		}
+	}
+}
+
+func (f *File) checkAction(a pgmodel.Action) {
+	if len(a.Effects) == 0 {
+		return
+	}
+	if concurrently[a.Op] {
+		f.checkConcurrent(a)
+		return
+	}
+	e := a.Effects[0]
+	evidence := wait(e)
+	if a.Reason != "" {
+		evidence += " (" + a.Reason + ")"
+	}
+	flag := func(rule scanner.Rule, fix *scanner.Fix) {
+		if f.busy(e.Object) {
+			f.report(rule, a, evidence, func(x *scanner.Finding) { x.Fix = fix })
+		}
+	}
+	switch a.Op {
+	case "create-index":
+		flag(indexNotConcurrent, f.fixIndex())
+	case "drop-index":
+		if i := f.cat.Index(a.Name); i == nil || !i.Constraint { // PostgreSQL refuses to drop those anyway
+			flag(dropIndexNotConcurrent, f.fixDropIndex(a))
+		}
+	case "reindex":
+		flag(reindexNotConcurrent, f.fixReindex())
+	case "alter-table.add-foreign-key":
+		flag(fkNotValid, f.fixNotValid(a))
+	case "alter-table.add-check", "alter-table.add-column-scan":
+		flag(checkNotValid, f.fixNotValid(a))
+	case "alter-table.set-not-null":
+		flag(setNotNull, f.fixNotNull(a))
+	case "alter-table.add-unique":
+		flag(uniqueWithoutIndex, f.fixUnique(a))
+	case "alter-table.add-primary-key", "alter-table.add-primary-key-using-index-scan":
+		flag(primaryKeyWithoutIndex, f.fixPrimaryKey(a))
+	case "alter-table.add-exclusion":
+		flag(exclusionConstraint, nil)
+	case "alter-table.alter-type-rewrite", "alter-table.alter-type-reindex":
+		flag(typeChangeRewrite, nil)
+	case "alter-table.add-column-rewrite":
+		if hasDefault(a.Cmd.GetDef().GetColumnDef()) {
+			flag(volatileDefault, f.fixDefault(a))
+		} else {
+			flag(generatedOrIdentity, nil)
+		}
+	case "alter-table.rewrite", "alter-table.set-expression-rewrite":
+		flag(tableRewriteOther, nil)
+	case "vacuum-full", "cluster":
+		flag(vacuumFull, f.fixRepack(e.Object))
+	case "repack":
+		f.checkRepack(a, evidence)
+	case "refresh-matview":
+		flag(refreshMatview, f.fixRefresh())
+	case "alter-table.attach-partition":
+		if i := slices.IndexFunc(a.Effects, func(e pgmodel.Effect) bool { return e.Work == pgmodel.Scan && f.busy(e.Object) }); i >= 0 {
+			f.report(attachPartitionScan, a, wait(a.Effects[i]), func(x *scanner.Finding) { x.Object, x.Lock = a.Effects[i].Object, a.Effects[i].Lock.String() })
+		}
+	case "alter-table.detach-partition":
+		if f.version >= 14 {
+			flag(detachPartition, f.fixDetach(e.Object))
+		}
+	case pgmodel.OpLockTable:
+		if e.Blocks.Writes {
+			flag(explicitLockTable, nil)
+		}
+	}
+}
+
+func hasDefault(d *pg.ColumnDef) bool {
+	return slices.ContainsFunc(d.GetConstraints(), func(n *pg.Node) bool {
+		return n.GetConstraint().GetContype() == pg.ConstrType_CONSTR_DEFAULT
+	})
+}
+
+// checkConcurrent looks at what stops a CONCURRENTLY command: a transaction,
+// a statement_timeout, or a table REPACK doesn't support.
+func (f *File) checkConcurrent(a pgmodel.Action) {
+	mode, _ := f.src.ModeAt(f.stmt.Start)
+	if in, certain := f.transaction(); in {
+		if !f.explicit && mode == sources.TxSingleSend {
+			f.report(concurrentInMultiStatement, a, i18n.Tf("%s runs this file's %d statements together", sources.ToolName(f.src.Tool), len(f.parsed.Statements)),
+				func(x *scanner.Finding) { x.Fix = f.fixAlone() })
+		} else {
+			evidence := i18n.T("inside BEGIN … COMMIT")
+			if !f.explicit {
+				evidence = i18n.Tf("%s runs this file in a transaction", sources.ToolName(f.src.Tool))
+			}
+			f.report(concurrentInTransaction, a, evidence, func(x *scanner.Finding) {
+				sure(certain)(x)
+				x.Fix = f.fixAlone()
+			})
+		}
+	}
+	if f.statementTimeout.on() {
+		f.report(concurrentStatementTimeout, a, i18n.T("statement_timeout is set earlier in this file"), func(x *scanner.Finding) {
+			x.Fix = f.fix("safe", false, "", "SET statement_timeout = 0")
+		})
+	}
+	if a.Op == "repack-concurrently" {
+		f.checkRepack(a, "")
+	}
+}
+
+// checkRepack knows what PostgreSQL 19 refuses to repack.
+func (f *File) checkRepack(a pgmodel.Action, evidence string) {
+	object := a.Object()
+	why := f.repackProblem(object)
+	if f.versionKnown && f.version < 19 {
+		why = i18n.Tf("REPACK needs PostgreSQL 19; the migrations run on %d", f.version)
+	}
+	concurrent := a.Op == "repack-concurrently"
+	switch {
+	case why != "" && (concurrent || f.versionKnown && f.version < 19):
+		f.report(repackNotConcurrent, a, why, sure(true))
+	case !concurrent && f.busy(object):
+		f.report(repackNotConcurrent, a, evidence, func(x *scanner.Finding) { x.Fix = f.fixRepack(object) })
+	}
+}
+
+// repackProblem says why REPACK (CONCURRENTLY) can't work on a table, or "".
+func (f *File) repackProblem(object string) string {
+	t := f.cat.TableNamed(object)
+	switch {
+	case !t.Known:
+		return ""
+	case t.Partitioned:
+		return i18n.Tf("%s is partitioned; repack each partition instead", object)
+	case t.Unlogged:
+		return i18n.Tf("%s is unlogged", object)
+	case !t.HasPrimaryKey && !t.ReplicaIndex:
+		return i18n.Tf("%s has no primary key", object)
+	}
+	return ""
+}
+
+// checkLongHold finds slow work done while an earlier statement's lock is
+// still held. A statement with a finding of its own is left out: fixing that
+// one moves it to another migration anyway.
+func (f *File) checkLongHold() {
+	if len(f.held) == 0 || len(f.findings) > 0 {
+		return
+	}
+	for _, a := range f.actions {
+		e := a.Effects[0]
+		slow := e.Work.Long() && a.Op != "modify-rows" || a.Op == "modify-rows" && f.changesManyRows()
+		if !slow || !f.busy(e.Object) {
+			continue
+		}
+		h := f.held[0]
+		for _, other := range f.held { // the strongest one matters most
+			if other.mode > h.mode {
+				h = other
+			}
+		}
+		_, certain := f.transaction()
+		f.report(longHold, a, i18n.Tf("%s on %s is held since line %d", h.mode, h.object, h.line), func(x *scanner.Finding) {
+			x.Object, x.Lock = h.object, h.mode.String()
+			if !certain {
+				x.Confidence = scanner.ConfidenceReview
+			}
+		})
+		return
+	}
+}
+
+// checkLockTimeout reports the first blocking lock that is taken without a
+// lock_timeout. The size of the table doesn't matter: see the lock queue.
+func (f *File) checkLockTimeout() {
+	if f.lockTimeout.on() || f.reportedTimeout {
+		return
+	}
+	for _, a := range f.actions {
+		if avoidable[a.Op] || concurrently[a.Op] {
+			continue
+		}
+		for _, e := range a.Effects {
+			if !e.Blocks.Writes || !f.busy(e.Object) {
+				continue
+			}
+			f.reportedTimeout = true
+			set := "SET lock_timeout = '2s'"
+			if in, _ := f.transaction(); in {
+				set = "SET LOCAL lock_timeout = '2s'"
+			}
+			f.report(missingLockTimeout, pgmodel.Action{Effects: []pgmodel.Effect{e}}, i18n.Tf("%s on %s", e.Lock, e.Object), func(x *scanner.Finding) {
+				x.Fix = f.fix("safe", false, "", set)
+			})
+			return
+		}
+	}
+}

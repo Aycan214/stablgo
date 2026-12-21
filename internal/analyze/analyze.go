@@ -1,0 +1,256 @@
+// Package analyze runs the checks over migration files and builds the report.
+package analyze
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Aycan214/stablgo/internal/catalog"
+	"github.com/Aycan214/stablgo/internal/i18n"
+	"github.com/Aycan214/stablgo/internal/ignore"
+	"github.com/Aycan214/stablgo/internal/rules"
+	"github.com/Aycan214/stablgo/internal/scanner"
+	"github.com/Aycan214/stablgo/internal/secrets"
+	"github.com/Aycan214/stablgo/internal/sources"
+	"github.com/Aycan214/stablgo/internal/sqlparse"
+)
+
+// PostgreSQL versions a project can target.
+const (
+	MinPostgres     = 12
+	MaxPostgres     = 19
+	DefaultPostgres = 17
+)
+
+// Rules lists every rule, in category order.
+func Rules() []scanner.Rule { return rules.All() }
+
+// Options selects what to check.
+type Options struct {
+	Target   string // as the user wrote it, for the report
+	Postgres scanner.Postgres
+	Only     []string // categories or rule IDs; empty means all
+	Skip     []string
+	Enable   []string // opt-in rules to run as well
+	// Base is the branch the changes are compared with, and Changed the
+	// absolute paths that differ from it. Without a base every file counts as
+	// changed, each one as a deploy of its own.
+	Base    string
+	Changed map[string]bool
+	// Edited holds the changed files that already exist on the base branch.
+	Edited map[string]bool
+	Ignore ignore.Options
+}
+
+// Selection is the result of --only and --skip.
+type Selection struct {
+	categories []scanner.Category
+	rules      map[string]bool
+}
+
+// Select resolves --only, --skip and --enable. An unknown name is an error, so
+// a typo never turns a check off.
+func Select(only, skip, enable []string) (Selection, error) {
+	known := map[string]bool{}
+	for _, c := range scanner.AllCategories {
+		known[string(c)] = true
+	}
+	for _, r := range Rules() {
+		known[r.ID] = true
+	}
+	for _, name := range slices.Concat(only, skip, enable) {
+		if !known[name] {
+			return Selection{}, fmt.Errorf("unknown check or rule %q (see stablgo rules)", name)
+		}
+	}
+	sel := Selection{rules: map[string]bool{}}
+	for _, r := range Rules() {
+		cat := string(r.Category)
+		wanted := len(only) == 0 || slices.Contains(only, cat) || slices.Contains(only, r.ID)
+		if r.OptIn {
+			wanted = slices.Contains(only, r.ID) || slices.Contains(enable, r.ID)
+		}
+		sel.rules[r.ID] = wanted && !slices.Contains(skip, cat) && !slices.Contains(skip, r.ID)
+	}
+	for _, c := range scanner.AllCategories {
+		wanted := len(only) == 0 || slices.ContainsFunc(only, func(name string) bool {
+			return name == string(c) || strings.HasPrefix(name, string(c)+".")
+		})
+		if wanted && !slices.Contains(skip, string(c)) {
+			sel.categories = append(sel.categories, c)
+		}
+	}
+	if len(sel.categories) == 0 {
+		return sel, fmt.Errorf("--only and --skip leave nothing to check")
+	}
+	return sel, nil
+}
+
+// checkedFile is a migration whose late questions are still open.
+type checkedFile struct {
+	checker *rules.File
+	ignores *ignore.File
+	keep    func(scanner.Finding)
+}
+
+// maxSQL limits a statement's text in the report; a data load can be megabytes.
+const maxSQL = 4000
+
+// Run checks migrations and always returns a report; if ctx is cancelled it is
+// marked Interrupted. The error is set only when the parser can't run at all.
+func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, error) {
+	sel, err := Select(opts.Only, opts.Skip, opts.Enable)
+	if err != nil {
+		return nil, err
+	}
+	rep := &scanner.Report{
+		Target: opts.Target, StartedAt: time.Now(), Postgres: opts.Postgres, Rules: Rules(),
+		Base: opts.Base, Coverage: scanner.Coverage{Unanalyzable: []scanner.Unanalyzable{}, Undo: set.Undo},
+	}
+	versionKnown := rep.Postgres.TargetVersion != ""
+	if rep.Postgres.TargetVersion == "" {
+		rep.Postgres.TargetVersion, rep.Postgres.Source = strconv.Itoa(DefaultPostgres), "default"
+	}
+	rep.Postgres.Grammar = strconv.Itoa(sqlparse.GrammarVersion)
+
+	version, err := strconv.Atoi(rep.Postgres.TargetVersion)
+	if err != nil {
+		return nil, fmt.Errorf("PostgreSQL version %q: %w", rep.Postgres.TargetVersion, err)
+	}
+
+	cat := catalog.New()
+	changedPaths := map[string]bool{}
+	for _, f := range set.Files {
+		if opts.Base != "" && opts.Changed[f.Abs] {
+			changedPaths[f.Path] = true
+		}
+	}
+	names := rules.NewNames(set.Files, func(f sources.File) bool { return changedPaths[f.Path] },
+		func(f sources.File) bool { return opts.Edited[f.Abs] }, opts.Base != "")
+	var checked []*checkedFile
+	tools := map[string]bool{}
+	for _, file := range set.Files {
+		if ctx.Err() != nil {
+			rep.Interrupted = true
+			break
+		}
+		parsed, err := sqlparse.Parse(file.SQL)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", file.Path, err)
+		}
+		rep.Coverage.Files++
+		if !tools[file.Tool] {
+			tools[file.Tool] = true
+			rep.Tools = append(rep.Tools, file.Tool)
+		}
+		cat.StartFile()
+		if opts.Base != "" && !changedPaths[file.Path] {
+			// Already deployed: it only tells what the schema looks like.
+			for _, s := range parsed.Statements {
+				if s.Err != nil {
+					rep.Coverage.HistoryUnanalyzed++
+					continue
+				}
+				cat.Apply(s.Node, file.Path)
+			}
+			continue
+		}
+		rep.Coverage.ChangedFiles++
+		thisDeploy := func(path string) bool { return path == file.Path || changedPaths[path] }
+		ignores := ignore.Parse(file.Path, parsed, Rules(), opts.Ignore)
+		keep := func(f scanner.Finding) {
+			if !sel.rules[f.RuleID] {
+				return
+			}
+			f.CheckSQL = secrets.Redact(f.CheckSQL)
+			if f.Fix != nil {
+				f.Fix.SQL = secrets.Redact(f.Fix.SQL)
+			}
+			if reason, tool, ok := ignores.Accepts(f); ok {
+				rep.Accept(f, reason, tool)
+				return
+			}
+			rep.Findings = append(rep.Findings, f)
+		}
+		checker := rules.NewFile(file, parsed, cat, version, versionKnown, thisDeploy)
+		for _, f := range names.Check(file) {
+			keep(f)
+		}
+		m := scanner.Migration{Path: file.Path, Tool: file.Tool, Statements: []scanner.Statement{}}
+		for i, s := range parsed.Statements {
+			rep.Coverage.Statements++
+			sql := secrets.Redact(s.Text)
+			stmt := scanner.Statement{Index: i + 1, Line: s.Line, Kind: s.Kind, SQL: clip(sql, maxSQL)}
+			if s.Err != nil {
+				m.Statements = append(m.Statements, stmt)
+				unanalyzable(rep, file.Path, i, s, sql, keep)
+				continue
+			}
+			rep.Coverage.Analyzed++
+			findings, effects := checker.Check(i)
+			stmt.Effects = effects
+			for _, f := range findings {
+				keep(f)
+			}
+			m.Statements = append(m.Statements, stmt)
+			cat.Apply(s.Node, file.Path)
+		}
+		rep.Migrations = append(rep.Migrations, m)
+		for _, f := range checker.Finish() {
+			keep(f)
+		}
+		checked = append(checked, &checkedFile{checker, ignores, keep})
+	}
+	// Some questions need the schema as it is after the last migration.
+	for _, c := range checked {
+		for _, f := range c.checker.Late() {
+			c.keep(f)
+		}
+		if len(opts.Only) == 0 && len(opts.Skip) == 0 {
+			c.ignores.Unused() // with some rules off, "unused" would be wrong
+		}
+		rep.Notes = append(rep.Notes, c.ignores.Notes...)
+	}
+
+	for _, c := range sel.categories {
+		rep.Checks = append(rep.Checks, scanner.CheckResult{ID: string(c), Name: c.Name(), Category: c, Status: scanner.StatusOK})
+	}
+	rep.Finish()
+	rep.FinishedAt = time.Now()
+	return rep, nil
+}
+
+// unanalyzable records a statement the parser rejected.
+func unanalyzable(rep *scanner.Report, path string, i int, s sqlparse.Statement, sql string, keep func(scanner.Finding)) {
+	reason := scanner.SanitizeEvidence(s.Err.Error())
+	if sql != s.Text {
+		// The message quotes the text it stopped at, which may be part of the
+		// credential.
+		reason = "syntax error"
+	}
+	rep.Coverage.Unanalyzable = append(rep.Coverage.Unanalyzable, scanner.Unanalyzable{Path: path, Line: s.ErrLine, Statement: i + 1, Reason: reason})
+	f := scanner.NewFinding(rules.Unanalyzable, path, s.ErrLine, i+1, sql, "", reason+": "+sql)
+	f.Confidence = scanner.ConfidenceConfirmed
+	keep(f)
+}
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
+// ParsePostgres reads a version such as "16" or "16.4".
+func ParsePostgres(raw string) (string, error) {
+	major, _, _ := strings.Cut(strings.TrimSpace(raw), ".")
+	v, err := strconv.Atoi(major)
+	if err != nil || v < MinPostgres || v > MaxPostgres {
+		return "", fmt.Errorf("%s", i18n.Tf("unsupported PostgreSQL version %q (use %d to %d)", raw, MinPostgres, MaxPostgres))
+	}
+	return strconv.Itoa(v), nil
+}

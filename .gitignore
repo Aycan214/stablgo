@@ -1,0 +1,22 @@
+# Internal planning notes (not published)
+docs/stablgo-plan.*
+
+# Compiled binaries and reports
+/stablgo
+*.exe
+stablgo-report-*.html
+stablgo-report-*.json
+stablgo-stats*.json
+stablgo-report-*.sarif
+stablgo-reports/
+dist/
+smoke/
+smoke-*/
+coverage.out
+
+# Local settings
+.claude/
+.env
+.env.*
+.vscode/
+.idea/

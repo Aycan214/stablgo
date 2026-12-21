@@ -1,0 +1,107 @@
+# stablgo
+
+A preflight check for PostgreSQL migrations, by Larch Studios. It will catch
+the migrations that lock tables, lose data or break the running app before you
+deploy them.
+
+> **Early development.** All rules planned for the first release are in, but
+> they have not been measured against real PostgreSQL servers yet. Don't rely on
+> it alone for a deploy.
+
+## Try it
+
+```sh
+go build -o stablgo .
+./stablgo path/to/migrations
+```
+
+It is a single binary. It needs no PostgreSQL, Docker or Node, and your files
+never leave your machine.
+
+```sh
+stablgo db/migrations --fail-on high         # CI gate: exit 1 on high findings
+stablgo db/migrations --base origin/main     # only what this branch changed
+stablgo db/migrations --min-coverage 100     # every statement must be analyzed
+stablgo db/migrations --html report.html     # also json, sarif, markdown, junit
+stablgo db/migrations --lang tr              # Turkish report
+stablgo rules                                # list the rules
+```
+
+| Exit code | Meaning |
+|---|---|
+| 0 | OK |
+| 1 | A gate failed |
+| 2 | Error, or not a single statement could be analyzed |
+| 130 | Interrupted |
+
+## What it finds
+
+```
+HIGH  Index is built without CONCURRENTLY  lock.index-not-concurrent
+  db/migrations/0042_orders.sql:4
+  SHARE on public.orders: writes wait while the index is built
+  Fix: CREATE INDEX CONCURRENTLY orders_user_id_idx ON orders (user_id);
+       goose: a file of its own that starts with `-- +goose NO TRANSACTION`
+```
+
+- **Locks:** index builds, foreign keys, NOT NULL, type changes, table rewrites
+  and other commands that make your app wait, plus the lock queue behind a
+  missing `lock_timeout`.
+- **Data loss:** dropped tables and columns, TRUNCATE, CASCADE, values that don't
+  fit a new type, and a rename that your ORM wrote as DROP and ADD.
+- **Migrations that will fail:** CONCURRENTLY inside a transaction, including the
+  hidden one when a tool sends a whole file at once, and NOT NULL or UNIQUE that
+  the existing rows don't meet. The finding has a query to check them first.
+- **The app that is still running:** renames and dropped defaults that break the
+  old version while the new one rolls out.
+- **Migrations that never run:** files your tool silently skips because of their
+  name or a missing marker, versions used twice, merged files that were edited.
+- **Security, performance and design:** passwords in the file, foreign keys
+  without an index, integer primary keys, names that PostgreSQL cuts, and more.
+  `stablgo rules` lists all of them.
+- **Context:** earlier migrations are replayed, so tables created in the same
+  deploy raise no alarm.
+
+Every fix goes back through PostgreSQL's parser, and the tests check that it
+doesn't cause the same finding again. The lock table itself is data with a
+source for each row: `internal/pgmodel/locks.json`.
+
+## Accepting a finding
+
+```sql
+-- stablgo:ignore data.drop-table reason="empty since the move to Redis" until=2027-03-31
+DROP TABLE legacy_sessions;
+```
+
+The comment covers the next statement, or the one on its line.
+`stablgo:ignore-file` covers the file, and `data.*` a whole group. An accepted
+finding no longer counts, but it stays in the report with its reason. A typo, an
+expired date and a comment that matches nothing are reported.
+
+Comments of squawk, eugene and pg-migration-lint (`-- squawk-ignore …`) work as
+well. `compat-ignore-comments: false` turns that off, and
+`require-ignore-reason: true` makes a reason mandatory.
+
+## Config
+
+`.stablgo.yml` in the working directory; the command line wins over it.
+
+```yaml
+migrations: db/migrations
+pg-version: 16
+fail-on: high
+skip: [design.identifier-needs-quoting]
+enable: [design.prefer-text]   # opt-in rules
+ignore:
+  - rule: process.unanalyzable-statement
+    url: "db/migrations/0042_*.sql"
+    reason: "checked by hand"
+    until: 2027-03-31
+```
+
+## Good to know
+
+- SQL is read with the PostgreSQL 17 grammar. Syntax that only exists in 18 or
+  19 is reported as not analyzed.
+- The compiled parser is cached in your user cache folder. Set
+  `STABLGO_CACHE_DIR` to move it, or to `off` to disable it.

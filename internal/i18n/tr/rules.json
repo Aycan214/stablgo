@@ -1,0 +1,319 @@
+{
+  "rules": {
+    "process.unanalyzable-statement": {
+      "title": "Komut analiz edilemedi",
+      "description": "PostgreSQL'in ayrıştırıcısı bu komutu reddetti; stablgo bu yüzden neyi kilitlediğini, yeniden yazdığını ya da sildiğini söyleyemiyor. Komut ya migration çalışırken hata verecek ya da ayrıştırıcının bilmediği bir sözdizimi veya yer tutucu içeriyor.",
+      "remediation": "Sözdizimi hatasını düzeltin. Komut doğruysa dağıtımdan önce elle kontrol edin."
+    },
+    "lock.index-not-concurrent": {
+      "title": "İndeks CONCURRENTLY olmadan kuruluyor",
+      "description": "CREATE INDEX, SHARE kilidi alır: indeksin tamamı kurulana kadar tablodaki ekleme, güncelleme ve silme işlemleri bekler. Büyük bir tabloda bu dakikalar sürer.",
+      "remediation": "Yazmaların devam etmesine izin veren CREATE INDEX CONCURRENTLY ile kurun. Transaction içinde çalışmaz, bu yüzden ona ayrı bir migration verin."
+    },
+    "lock.drop-index-not-concurrent": {
+      "title": "İndeks CONCURRENTLY olmadan siliniyor",
+      "description": "DROP INDEX tabloda ACCESS EXCLUSIVE kilidi alır. Silme hızlıdır ama komut önce çalışan bütün sorguları bekler; SELECT'ler dahil yeni gelen her sorgu da onun arkasında bekler.",
+      "remediation": "DROP INDEX CONCURRENTLY kullanın. Transaction içinde çalışmaz, bu yüzden ona ayrı bir migration verin."
+    },
+    "lock.reindex-not-concurrent": {
+      "title": "CONCURRENTLY olmadan REINDEX",
+      "description": "REINDEX tabloya yazmayı durdurur ve yeniden kurduğu her indekste ACCESS EXCLUSIVE kilidi alır. Sorgu planlayıcı tablonun bütün indekslerine baktığı için SELECT'ler dahil neredeyse her sorgu bekler.",
+      "remediation": "REINDEX … CONCURRENTLY kullanın. Transaction içinde çalışmaz, bu yüzden ona ayrı bir migration verin."
+    },
+    "lock.concurrent-in-transaction": {
+      "title": "Transaction içinde CONCURRENTLY",
+      "description": "PostgreSQL bu komutu transaction bloğunda çalıştırmayı reddeder; migration dağıtım sırasında hata verir.",
+      "remediation": "Komutu transaction dışında, ayrı bir migration'da çalıştırın."
+    },
+    "lock.concurrent-in-multi-statement": {
+      "title": "CONCURRENTLY başka komutlarla aynı dosyada",
+      "description": "Bu migration aracı dosyanın tamamını PostgreSQL'e tek seferde gönderir. Tek sorguda gelen birden çok komut gizli bir transaction olarak çalışır ve PostgreSQL bu komutu transaction içinde reddeder. Dosyada bunu gösteren bir şey olmadığı için sorun çoğunlukla dağıtım sırasında ortaya çıkar.",
+      "remediation": "Komutu kendi migration'ında tek başına bırakın."
+    },
+    "lock.fk-not-valid": {
+      "title": "Foreign key tek adımda eklenip kontrol ediliyor",
+      "description": "Foreign key eklemek, mevcut bütün satırlar kontrol edilirken iki tabloyu da yazmaya kapatır (SHARE ROW EXCLUSIVE).",
+      "remediation": "Anında biten NOT VALID ile ekleyin ve sonraki bir migration'da doğrulayın. VALIDATE CONSTRAINT yazmaları durdurmaz."
+    },
+    "lock.check-not-valid": {
+      "title": "CHECK kısıtı tek adımda eklenip kontrol ediliyor",
+      "description": "CHECK kısıtı eklemek ACCESS EXCLUSIVE kilidi alır; bütün satırlar okunurken tablodaki her sorgu bekler.",
+      "remediation": "Anında biten NOT VALID ile ekleyin ve sonraki bir migration'da doğrulayın. VALIDATE CONSTRAINT okuma ve yazmaları durdurmaz."
+    },
+    "lock.set-not-null": {
+      "title": "SET NOT NULL bütün tabloyu kilit altında okuyor",
+      "description": "SET NOT NULL, ACCESS EXCLUSIVE kilidi alır; bütün satırlarda NULL aranırken tablodaki her sorgu bekler.",
+      "remediation": "Önce bir CHECK kısıtıyla kanıtlayın: NOT VALID olarak ekleyin, sonraki bir migration'da doğrulayın. SET NOT NULL o zaman taramayı atlar ve kısıt silinebilir."
+    },
+    "lock.unique-without-index": {
+      "title": "UNIQUE kısıtı indeksini kilit altında kuruyor",
+      "description": "UNIQUE kısıtı eklemek ACCESS EXCLUSIVE kilidi alır; indeks kurulurken tablodaki her sorgu bekler.",
+      "remediation": "Önce CONCURRENTLY ile benzersiz bir indeks kurun, sonra anında biten ADD CONSTRAINT … USING INDEX ile bağlayın."
+    },
+    "lock.primary-key-without-index": {
+      "title": "PRIMARY KEY indeksini kilit altında kuruyor",
+      "description": "Primary key eklemek ACCESS EXCLUSIVE kilidi alır; indeks kurulurken tablodaki her sorgu bekler. Kolon NULL olabiliyorsa bütün satırlar ayrıca kontrol edilir.",
+      "remediation": "Önce kolonları güvenli yoldan NOT NULL yapın, CONCURRENTLY ile benzersiz bir indeks kurun, sonra ADD CONSTRAINT … PRIMARY KEY USING INDEX ile bağlayın."
+    },
+    "lock.exclusion-constraint": {
+      "title": "EXCLUDE kısıtı kurulurken tabloyu durduruyor",
+      "description": "EXCLUDE kısıtı eklemek ACCESS EXCLUSIVE kilidi alır; indeks kurulurken tablodaki her sorgu bekler. PostgreSQL'de bunun eşzamanlı bir yolu yok.",
+      "remediation": "Bakım penceresinde yapın ya da kısıtın olduğu yeni bir tablo açıp veriyi taşıyın."
+    },
+    "lock.type-change-rewrite": {
+      "title": "Kolon tipi değişikliği tabloyu yeniden yazıyor",
+      "description": "PostgreSQL tablonun ve bütün indekslerinin yeni bir kopyasını ACCESS EXCLUSIVE kilidi altında yazar; bitene kadar tablodaki her sorgu bekler.",
+      "remediation": "Yeni tipte yeni bir kolon ekleyin, ikisine birden yazın, eski satırları parti parti kopyalayın, uygulamayı yeni kolona geçirin ve eski kolonu sonraki bir sürümde silin."
+    },
+    "lock.volatile-default-rewrite": {
+      "title": "Yeni kolonun varsayılan değeri tabloyu yeniden yazdırıyor",
+      "description": "Her satırda farklı olan bir varsayılan değer, bütün satırlar için tek seferde saklanamaz. PostgreSQL tablonun ve indekslerinin yeni bir kopyasını ACCESS EXCLUSIVE kilidi altında yazar; tablodaki her sorgu bekler.",
+      "remediation": "Kolonu varsayılan değer olmadan ekleyin, varsayılanı yeni satırlar için ayarlayın ve eski satırları parti parti doldurun."
+    },
+    "lock.generated-or-identity-rewrite": {
+      "title": "Yeni generated, identity veya serial kolon tabloyu yeniden yazdırıyor",
+      "description": "Yeni kolon mevcut her satır için bir değer alır; bu yüzden PostgreSQL tablonun ve indekslerinin yeni bir kopyasını ACCESS EXCLUSIVE kilidi altında yazar. Tablodaki her sorgu bekler.",
+      "remediation": "NULL olabilen sade bir kolon ekleyin, parti parti doldurun, sonra varsayılanı, identity'yi veya trigger'ı ekleyin. PostgreSQL 18 ve sonrasında virtual generated kolon yeniden yazma gerektirmez."
+    },
+    "lock.missing-lock-timeout": {
+      "title": "Engelleyen kilitten önce lock_timeout yok",
+      "description": "Uzun bir sorgu çalışıyorsa bu komut kilidini bekler, tabloya gelen her yeni sorgu da onun arkasında bekler. Tablo küçük ve değişiklik anlık olsa bile bu bir siteyi durdurur.",
+      "remediation": "Önce kısa bir lock_timeout ayarlayın. Migration o zaman herkesi bekletmek yerine hemen hata verir ve yeniden çalıştırılabilir."
+    },
+    "lock.concurrent-short-statement-timeout": {
+      "title": "statement_timeout eşzamanlı kurulumu yarıda kesebilir",
+      "description": "Eşzamanlı kurulum bilerek uzun sürer. statement_timeout onu durdurursa geride geçersiz bir indeks kalır; bu indeks yazmaları yavaşlatır ve elle silinmesi gerekir.",
+      "remediation": "Hemen öncesinde SET statement_timeout = 0 çalıştırın."
+    },
+    "lock.long-hold-in-transaction": {
+      "title": "Engelleyen kilit tutulurken yavaş komut",
+      "description": "Kilit, transaction bitene kadar sürer. Bu transaction'ın önceki bir komutu engelleyen bir kilit aldı, bu komutun süresi ise satır sayısıyla artıyor; diğer sorgular bu süre boyunca bekler.",
+      "remediation": "Yavaş komutu ayrı bir migration'a taşıyın ya da kilidi alan komuttan önce çalıştırın."
+    },
+    "lock.vacuum-full-or-cluster": {
+      "title": "VACUUM FULL veya CLUSTER tabloyu durduruyor",
+      "description": "Bu komutlar tablonun yeni bir kopyasını ACCESS EXCLUSIVE kilidi altında yazar. Bitene kadar tablodaki her sorgu bekler.",
+      "remediation": "PostgreSQL 19'da REPACK (CONCURRENTLY) kullanın. Eski sürümlerde pg_repack eklentisini ya da bir bakım penceresini kullanın. Çoğu zaman sade VACUUM yeterlidir."
+    },
+    "lock.repack-not-concurrent": {
+      "title": "REPACK tabloyu durduruyor ya da çalışamıyor",
+      "description": "REPACK, CONCURRENTLY olmadan baştan sona ACCESS EXCLUSIVE kilidi tutar. CONCURRENTLY ile ise PostgreSQL partitioned, unlogged veya primary key'i olmayan tabloları ve transaction içinde çalışmayı reddeder.",
+      "remediation": "REPACK (CONCURRENTLY) komutunu transaction dışında, primary key'i olan bir tabloda kullanın."
+    },
+    "lock.attach-partition-scan": {
+      "title": "ATTACH PARTITION bütün partition'ı kilit altında okuyor",
+      "description": "PostgreSQL yeni partition'ın, varsa default partition'ın da bütün satırlarını ACCESS EXCLUSIVE kilidi altında kontrol eder.",
+      "remediation": "Önce partition'ın sınırlarıyla eşleşen bir CHECK kısıtını NOT VALID olarak ekleyip doğrulayın. ATTACH PARTITION o zaman taramayı atlar."
+    },
+    "lock.detach-partition-not-concurrent": {
+      "title": "CONCURRENTLY olmadan DETACH PARTITION",
+      "description": "DETACH PARTITION, partitioned tablonun tamamında ACCESS EXCLUSIVE kilidi alır. İşlem hızlıdır ama önce çalışan bütün sorguları bekler, yeni gelenler de onun arkasında bekler.",
+      "remediation": "DETACH PARTITION … CONCURRENTLY komutunu transaction dışında kullanın. Default partition varsa çalışmaz."
+    },
+    "lock.refresh-matview-not-concurrent": {
+      "title": "Materialized view CONCURRENTLY olmadan yenileniyor",
+      "description": "REFRESH MATERIALIZED VIEW, ACCESS EXCLUSIVE kilidi alır; yeni içerik hazır olana kadar kimse view'ı okuyamaz.",
+      "remediation": "REFRESH MATERIALIZED VIEW CONCURRENTLY kullanın. View'da bütün satırları kapsayan, sade kolonlar üzerinde benzersiz bir indeks gerekir."
+    },
+    "lock.table-rewrite-other": {
+      "title": "Depolama değişikliği tabloyu yeniden yazıyor",
+      "description": "SET TABLESPACE, SET ACCESS METHOD, SET LOGGED, SET UNLOGGED ve SET EXPRESSION verinin yeni bir kopyasını ACCESS EXCLUSIVE kilidi altında yazar. Tablodaki her sorgu bekler.",
+      "remediation": "Bakım penceresinde yapın ya da yeni bir tablo açıp veriyi parti parti taşıyın."
+    },
+    "lock.explicit-lock-table": {
+      "title": "Migration'da LOCK TABLE",
+      "description": "Sonraki komutların neye ihtiyacı olursa olsun tablo, transaction bitene kadar kilitli kalır.",
+      "remediation": "Kaldırın ya da işe yarayan en zayıf modu kullanın. ALTER TABLE gereken kilidi kendisi alır."
+    },
+    "lock.enum-add-value-in-transaction": {
+      "title": "Yeni enum değeri commit edilmeden kullanılıyor",
+      "description": "ALTER TYPE … ADD VALUE ile eklenen değer, transaction'ı commit edilmeden kullanılamaz; migration hata verir.",
+      "remediation": "Değeri bir migration'da ekleyin, bir sonrakinde kullanın."
+    },
+    "process.dynamic-sql": {
+      "title": "DO bloğu içinde şema değişikliği",
+      "description": "stablgo DO bloklarının içine bakmaz, çünkü içindeki SQL çalışırken oluşturulabilir. Bloktaki komutların aldığı kilitler ve yol açtığı veri kaybı bu raporda yer almaz.",
+      "remediation": "Mümkünse komutları düz SQL olarak yazın. Değilse bloğu elle kontrol edin."
+    },
+    "data.drop-table": {
+      "title": "Tablo bütün satırlarıyla siliniyor",
+      "description": "DROP TABLE commit'ten sonra geri alınamaz; satırları yalnızca bir yedek geri getirir. Hâlâ eski kodu çalıştıran sunucuların bu tabloya attığı her sorgu hata verir.",
+      "remediation": "Önce tabloyu kullanmayan kodu dağıtın. Yedek alın ve tabloyu sonraki bir sürümde silin."
+    },
+    "data.drop-column": {
+      "title": "Kolon bütün değerleriyle siliniyor",
+      "description": "DROP COLUMN commit'ten sonra geri alınamaz. Hâlâ eski kodu çalıştıran sunucular bu kolonu okuduğu ya da yazdığı anda hata verir.",
+      "remediation": "Önce kolonu kullanmayan kodu dağıtın, sonra kolonu sonraki bir sürümde silin. Birçok ORM her sorguda bütün kolonları tek tek yazar; bu yüzden kolonu modelden de kaldırın."
+    },
+    "data.drop-schema-cascade": {
+      "title": "Şema içindeki her şeyle siliniyor",
+      "description": "DROP SCHEMA … CASCADE şemadaki bütün tablo, view, fonksiyon ve tipleri, ayrıca onlara bağlı her şeyi tek tek yazmadan siler.",
+      "remediation": "Nesneleri adlarıyla tek tek silin, sonra boş kalan şemayı CASCADE olmadan silin."
+    },
+    "data.truncate": {
+      "title": "Tablonun bütün satırları siliniyor",
+      "description": "TRUNCATE tabloyu boşaltır. CASCADE ile birlikte, bu tabloya foreign key'i olan bütün tabloları da boşaltır.",
+      "remediation": "Bunun üretim için istendiğinden ve bir yedek olduğundan emin olun. CASCADE kullanmayın, her tabloyu adıyla yazın."
+    },
+    "data.cascade-drop": {
+      "title": "CASCADE adı yazılmayan nesneleri de siliyor",
+      "description": "PostgreSQL CASCADE ile nesneye bağlı her şeyi siler: view'lar, başka tabloların foreign key'leri, hatta silinen tipi kullanan kolonlar. Migration nelerin gideceğini göstermez.",
+      "remediation": "CASCADE'i kaldırın. PostgreSQL o zaman nesneye bağlı olanları listeler, siz de onları adlarıyla silebilirsiniz."
+    },
+    "data.rename-as-drop-add": {
+      "title": "Yeniden adlandırma sil ve ekle olarak yazılmış, değerler kaybolur",
+      "description": "Bu migration bir kolonu siliyor ve aynı tabloya aynı tipte yeni bir kolon ekliyor. ORM'ler bir alanın adı değişince bunu üretir. Yeni kolon boş başlar, eski değerler gider.",
+      "remediation": "Değerleri korumak için RENAME COLUMN kullanın. Çalışan uygulama da bozulmasın istiyorsanız yeni kolonu ekleyin, değerleri kopyalayın ve eskisini sonraki bir sürümde silin."
+    },
+    "data.narrowing-type-change": {
+      "title": "Yeni tip bazı eski değerleri tutamıyor",
+      "description": "Kayıtlı bir değer yeni tipe sığmazsa migration hata verir. Bazı dönüşümler hata vermeden değeri kırpar; örneğin ondalık kısmı ya da günün saatini.",
+      "remediation": "Önce üretimdeki mevcut değerlere bakın ve sığmayanları düzeltin."
+    },
+    "data.not-null-without-default": {
+      "title": "Yeni NOT NULL kolonun varsayılan değeri yok",
+      "description": "Mevcut satırlarda bu kolonun değeri yoktur; tabloda tek bir satır bile varsa migration hata verir. Boş bir geliştirme veritabanında ise çalışır.",
+      "remediation": "Kolona bir varsayılan değer verin ya da onu NULL olabilir ekleyip doldurun ve sonra NOT NULL yapın."
+    },
+    "data.unbounded-dml": {
+      "title": "Komut bütün satırları tek seferde değiştiriyor",
+      "description": "Bütün satırlara dokunan tek bir komut, uzun tek bir transaction demektir: satırlar bitene kadar uygulamaya kilitli kalır, tablo şişer ve replikalar geride kalır.",
+      "remediation": "Satırları birkaç binlik partiler halinde, her partiyi kendi transaction'ında ve migration'ın dışında değiştirin."
+    },
+    "data.drop-constraint": {
+      "title": "Veriyi koruyan bir kısıt siliniyor",
+      "description": "Veritabanı bundan sonra kısıtın reddedeceği satırları da kabul eder. Böyle satırlar oluşursa kısıtı geri eklemek hata verir.",
+      "remediation": "Uygulamanın bu kısıta güvenmediğinden emin olun ve gerekçesini yazın. Kısıtı değiştirmek için eskisini silmeden önce yenisini ekleyin."
+    },
+    "data.drop-column-drops-key": {
+      "title": "Kolonla birlikte bir anahtar da siliniyor",
+      "description": "PostgreSQL bu kolonu içeren bütün indeks ve kısıtları sessizce siler. Tablo primary key'ini ya da benzersizlik garantisini kaybeder, mükerrer kayıtlar mümkün olur.",
+      "remediation": "Önce yerine geçecek anahtarı oluşturun, sonra eski kısıtı adıyla, ardından kolonu silin."
+    },
+    "data.unique-on-existing-data": {
+      "title": "Mükerrer kayıt içerebilecek veride benzersizlik isteniyor",
+      "description": "Tabloda zaten mükerrer kayıt varsa migration hata verir. Eşzamanlı kurulum ayrıca geride elle silinmesi gereken geçersiz bir indeks bırakır.",
+      "remediation": "Önce üretimde mükerrer kayıt olup olmadığına bakın ve temizleyin."
+    },
+    "compat.rename-breaks-running-app": {
+      "title": "Yeniden adlandırma çalışan uygulamayı bozuyor",
+      "description": "Dağıtım sırasında eski kod hâlâ çalışır ve eski adı kullanır. Sorguları, ad değiştiği andan son eski sunucu kapanana kadar hata verir; geri dönerseniz yine aynısı olur.",
+      "remediation": "Yeni adı eskisinin yanına ekleyin, kodu taşıyın ve eski adı sonraki bir sürümde kaldırın. Tablo için eski adla bir view yeterlidir."
+    },
+    "compat.drop-default-breaks-inserts": {
+      "title": "Varsayılan değeri kaldırmak çalışan uygulamanın INSERT'lerini bozuyor",
+      "description": "Kolonu yazmayan INSERT'ler varsayılan değere güveniyordu. Bundan sonra NULL kaydederler, kolon NOT NULL ise hata verirler.",
+      "remediation": "Önce kolonu her zaman dolduran kodu dağıtın, sonra varsayılan değeri sonraki bir sürümde kaldırın."
+    },
+    "security.secret-in-migration": {
+      "title": "Migration'da açıkça yazılmış gizli bilgi",
+      "description": "Dosya Git geçmişinde, bütün geliştiricilerin bilgisayarında ve CI kayıtlarında duruyor. Depoyu okuyabilen herkes bu bilgiyi kullanabilir; satır silinse bile.",
+      "remediation": "Bu bilgiyi hemen değiştirin. Parolaları migration dışında verin ya da migration çalışırken ortam değişkeninden alın."
+    },
+    "security.disable-trigger": {
+      "title": "Trigger'lar kapatılıyor",
+      "description": "Trigger'lar kapalıyken denetim kayıtları ve hesaplanan kolonlar değişiklikleri kaçırır. DISABLE TRIGGER ALL ve session_replication_role = replica foreign key kontrollerini de kapatır; o satırlar sonradan da kontrol edilmez.",
+      "remediation": "Trigger'ları açık bırakıp satırları küçük partilerle değiştirin. Kapatmak şartsa aynı transaction'da yeniden açın ve ardından foreign key'leri kontrol edin."
+    },
+    "perf.fk-without-index": {
+      "title": "Foreign key'in indeksi yok",
+      "description": "PostgreSQL bu indeksi kendisi oluşturmaz. Karşı tabloda her silme ve anahtar değişikliğinde eşleşen satırları bulmak için bu tablonun tamamı okunur; bu kolonla yapılan birleştirmeler de yavaş kalır.",
+      "remediation": "Foreign key kolonlarıyla başlayan bir indeks oluşturun."
+    },
+    "perf.duplicate-index": {
+      "title": "İki indeks aynı işi yapıyor",
+      "description": "Her INSERT ve çoğu UPDATE iki indekse de yazar; ikisi de disk ve önbellek tutar. (a, b) üzerindeki bir indeks yalnızca a ile yapılan sorgulara da yeter.",
+      "remediation": "Daha fazlasını kapsayanı tutun."
+    },
+    "perf.json-not-jsonb": {
+      "title": "jsonb yerine json kolonu",
+      "description": "json düz metin olarak saklanır: her okumada yeniden ayrıştırılır, indekslenemez ve eşitlik karşılaştırması olmadığı için SELECT DISTINCT ve GROUP BY hata verir.",
+      "remediation": "jsonb kullanın. json'ı yalnızca metnin boşlukları ve anahtar sırası birebir gerekiyorsa tutun."
+    },
+    "perf.large-backfill-in-migration": {
+      "title": "Migration içinde veri taşınıyor",
+      "description": "Ne kadar süreceği üretimdeki satır sayısına bağlıdır ve dağıtım onu bekler. Tek bir transaction'dır: satırları kilitli kalır ve VACUUM arkasını temizleyemez.",
+      "remediation": "Birkaç binden fazla satıra dokunabilecekse küçük partilerle çalışan bir arka plan işine taşıyın."
+    },
+    "design.prefer-timestamptz": {
+      "title": "Saat dilimi olmayan timestamp",
+      "description": "timestamp saatin ne gösterdiğini saklar, nerede olduğunu saklamaz. Sunucuların, kullanıcıların ya da oturumun saat dilimi farklıysa aynı değer farklı anları gösterir.",
+      "remediation": "timestamptz kullanın. O da 8 bayt tutar."
+    },
+    "design.prefer-bigint-pk": {
+      "title": "Primary key'in numaraları bitebilir",
+      "description": "integer yaklaşık 2,1 milyarda, smallint 32.767'de biter; geri alınan INSERT'ler de numara harcar. Sonuncudan sonra her INSERT hata verir ve tipi değiştirmek uygulama dururken tabloyu yeniden yazar.",
+      "remediation": "bigint kullanın."
+    },
+    "design.prefer-identity": {
+      "title": "identity yerine serial",
+      "description": "serial, kendi izinleri olan ayrı bir sequence oluşturur ve bir INSERT kolona istediği sayıyı yazabilir. Identity kolonlar SQL standardıdır ve bu sorunları yoktur.",
+      "remediation": "bigint GENERATED BY DEFAULT AS IDENTITY kullanın."
+    },
+    "design.prefer-text": {
+      "title": "text yerine sınırlı varchar",
+      "description": "Sınır hiçbir şeyi hızlandırmaz ya da küçültmez. Sonradan düşürmek tabloyu yeniden yazar.",
+      "remediation": "text kullanın; sınır gerçekten gerekiyorsa bir CHECK kısıtı ekleyin."
+    },
+    "design.ban-char": {
+      "title": "char(n) değerleri boşlukla dolduruyor",
+      "description": "char(4) içindeki 'ab' değeri 'ab  ' olur. Boşluklar uygulamaya geri döner, bazı karşılaştırmalarda yok sayılır bazılarında sayılmaz ve diskte yer tutar.",
+      "remediation": "text ya da varchar kullanın."
+    },
+    "design.money-type": {
+      "title": "money bir sunucu ayarına bağlı",
+      "description": "money para birimini saklamaz. Simgeyi ve ondalık sayısını lc_monetary ayarı belirler; aynı değer başka bir sunucuda farklı okunur.",
+      "remediation": "Tutar için numeric, para birimi için ikinci bir kolon kullanın."
+    },
+    "design.table-without-pk": {
+      "title": "Tablonun primary key'i yok",
+      "description": "Satırı tanımlayan bir şey yoktur: mükerrer kayıtlar ayırt edilemez, mantıksal replikasyon UPDATE ve DELETE'i reddeder, REPACK (CONCURRENTLY) tabloyu kabul etmez ve çoğu ORM bir anahtar ister.",
+      "remediation": "Bir primary key ekleyin, örneğin id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY."
+    },
+    "design.unlogged-table": {
+      "title": "UNLOGGED tablo çökmede satırlarını kaybeder",
+      "description": "PostgreSQL bir çökmeden ya da düzgün olmayan bir kapanıştan sonra tabloyu boşaltır. Replikalara da kopyalanmaz; yedek sunucuya geçince boş olur.",
+      "remediation": "Yalnızca yeniden üretilebilen veriler için kullanın, örneğin bir önbellek."
+    },
+    "design.identifier-too-long": {
+      "title": "Ad 63 bayttan uzun ve kesiliyor",
+      "description": "PostgreSQL adları 63 bayttan sonra sessizce keser. ş, ğ, ı gibi harfler 2 bayt tutar. İki uzun ad aynı hale gelebilir, tam adı kullanan kod da nesneyi bulamayabilir.",
+      "remediation": "Daha kısa bir ad kullanın."
+    },
+    "design.identifier-needs-quoting": {
+      "title": "Ad yalnızca tırnak içinde çalışıyor",
+      "description": "PostgreSQL tırnaksız adları küçük harfe çevirir, ayrılmış kelimeler ise tırnaksız hiç kullanılamaz. SQL'i elle yazan herkesin hangi adın tırnak istediğini bilmesi gerekir.",
+      "remediation": "Küçük harf ve alt çizgi kullanın, user ve order gibi kelimelerden kaçının. Çoğu ORM kendi adlarını böyle kolonlara eşleyebilir."
+    },
+    "process.transaction-nesting": {
+      "title": "Dosya, aracın zaten açtığı transaction'ı yönetiyor",
+      "description": "Migration aracı dosyayı kendi transaction'ında çalıştırır. Dosyadaki COMMIT ya da ROLLBACK onu erken bitirir: sonrası korumasız çalışır ve bir hata migration'ı yarım bırakır.",
+      "remediation": "BEGIN, COMMIT ve ROLLBACK'i dosyadan kaldırın."
+    },
+    "process.uncommitted-transaction": {
+      "title": "COMMIT'siz BEGIN",
+      "description": "Dosya bittiğinde transaction hâlâ açıktır. Hiçbir komut hata vermediği halde PostgreSQL bağlantı kapanınca her şeyi geri alır.",
+      "remediation": "Sona COMMIT ekleyin ya da BEGIN'i kaldırın."
+    },
+    "process.edited-after-merge": {
+      "title": "Migration birleştirildikten sonra değiştirilmiş",
+      "description": "Bu dosyayı zaten çalıştırmış veritabanları onu yeniden çalıştırmaz. Bazı araçlar sağlama toplamı değiştiği için durur, bazıları hiçbir şey söylemez ve veritabanlarınızın şemaları birbirinden ayrılır.",
+      "remediation": "Dosyayı eski haline getirin ve değişikliği yeni bir migration'a yazın."
+    },
+    "process.version-conflict": {
+      "title": "Migration sürümü iki kez ya da sırasız kullanılmış",
+      "description": "Migration araçları en son hangi sürümün çalıştığını hatırlar. Sürüm kullanılmışsa ya da çalışmış olandan eskiyse dururlar veya dosyayı atlarlar. Genellikle iki dal aynı anda migration ekleyince olur.",
+      "remediation": "Migration'a yeni ve daha yüksek bir sürüm verin."
+    },
+    "process.file-will-be-skipped": {
+      "title": "Migration aracı bu dosyayı çalıştırmayacak",
+      "description": "Dosyanın adı ya da içeriği aracın aradığına uymuyor. Çoğu araç böyle dosyaları hata vermeden atlar; dağıtım başarılı görünür ama değişiklik eksik kalır.",
+      "remediation": "Dosyanın adını düzeltin ya da aracın aradığı satırı ekleyin."
+    },
+    "process.psql-meta-command": {
+      "title": "Komut yalnızca psql'de çalışır",
+      "description": "Ters bölüyle başlayan komutlar psql programına aittir, SQL değildir. Migration araçları bunları PostgreSQL'e gönderir ve sözdizimi hatası alır.",
+      "remediation": "Komutu kaldırın ya da yaptığı işi SQL olarak yazın. Dahil edilen dosyanın içeriğini doğrudan migration'a koyun."
+    }
+  }
+}

@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # The embedded parser runs as WebAssembly, so every system is tested, not
+  # just compiled for.
+  systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Test
+        run: go test -count=1 ./...
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          # The newest Go release, so binaries and govulncheck get every
+          # standard-library security fix (go.mod only sets the minimum).
+          go-version: stable
+          check-latest: true
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: Check go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race -count=1 ./...
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: Build
+        run: go build -o stablgo .
+
+      # End-to-end: a clean folder passes, a broken one fails the gate, and a
+      # folder without SQL is an error instead of a pass.
+      - name: Smoke test
+        run: |
+          ./stablgo testdata/migrations --fail-on info --min-coverage 100 --output-format json --output-dir smoke-clean
+          jq -e '.readiness.verdict == "ready" and .readiness.score == 100' smoke-clean/stablgo-report.json
+          set +e
+          ./stablgo testdata/locks --fail-on high --output-format json --output-dir smoke-locks
+          test $? -eq 1 || exit 1
+          jq -e '[.findings[].rule_id] | index("lock.index-not-concurrent") and index("lock.volatile-default-rewrite")' smoke-locks/stablgo-report.json || exit 1
+          jq -e '.migrations[1].statements[2].effects[0].lock == "SHARE"' smoke-locks/stablgo-report.json || exit 1
+          ./stablgo testdata/data --fail-on critical --output-format json --output-dir smoke-data
+          test $? -eq 1 || exit 1
+          jq -e '[.findings[].rule_id] | index("data.rename-as-drop-add") and index("data.narrowing-type-change")' smoke-data/stablgo-report.json || exit 1
+          jq -e '.suppressed[0].reason == "empty since the move to Redis"' smoke-data/stablgo-report.json || exit 1
+          ./stablgo testdata/goose --fail-on high --output-format json --output-dir smoke-goose
+          test $? -eq 1 || exit 1
+          jq -e '[.findings[].rule_id] | index("process.file-will-be-skipped") and index("process.version-conflict") and index("security.secret-in-migration")' smoke-goose/stablgo-report.json || exit 1
+          ! grep -rq not-a-real-password smoke-goose || exit 1
+          ./stablgo testdata/broken --fail-on high --output-format json,sarif --output-dir smoke
+          test $? -eq 1 || exit 1
+          ./stablgo .github
+          test $? -eq 2 || exit 1
+          set -e
+          jq -e '.coverage.statements == 3 and .coverage.analyzed == 2' smoke/stablgo-report.json
+          jq -e '.readiness.verdict == "incomplete"' smoke/stablgo-report.json
+          jq -e '.runs[0].results[-1].locations[0].physicalLocation.region.startLine == 3' smoke/stablgo-report.sarif
+
+      - name: Fuzz the statement splitter
+        run: go test -run '^$' -fuzz FuzzSplit -fuzztime 30s ./internal/sqlparse
+
+  action:
+    # The GitHub Action (action.yml) itself, with a binary built here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+
+      - run: go build -o "$RUNNER_TEMP/stablgo-test" .
+
+      - id: preflight
+        uses: ./
+        with:
+          path: testdata/broken
+          fail-on: none
+          binary: ${{ runner.temp }}/stablgo-test
+          comment: "false"
+          upload-sarif: "false"
+
+      - name: Check the action's outputs
+        env:
+          VERDICT: ${{ steps.preflight.outputs.verdict }}
+          CODE: ${{ steps.preflight.outputs.exit-code }}
+          DIR: ${{ steps.preflight.outputs.report-dir }}
+        run: |
+          test "$CODE" = 0
+          test "$VERDICT" = incomplete
+          test -s "$DIR/stablgo-report.md"

@@ -1,0 +1,103 @@
+name: stablgo Migration Preflight
+description: 'Check PostgreSQL migrations before a deploy: locks, data loss and changes that break the running app.'
+author: Larch Studios
+branding:
+  icon: database
+  color: orange
+
+inputs:
+  path:
+    description: 'Migrations folder or .sql file. Empty uses .stablgo.yml, or every .sql file in the checkout.'
+    default: ""
+  base:
+    description: 'Check only the migrations changed since this branch or commit. "auto" compares a pull request with its target branch when the history is there (actions/checkout with fetch-depth: 0); "" checks everything.'
+    default: auto
+  pg-version:
+    description: 'PostgreSQL major version the migrations run on, e.g. 16.'
+    default: ""
+  lang:
+    description: 'Report language: en or tr.'
+    default: ""
+  fail-on:
+    description: 'Fail the job when a finding at this severity or above exists (critical, high, medium, low, info), or "none".'
+    default: high
+  args:
+    description: 'Extra stablgo arguments, e.g. "--min-coverage 100 --skip design". Split on spaces.'
+    default: ""
+  version:
+    description: 'stablgo release to use, e.g. v0.1.0. Defaults to the version of this action, or the latest release.'
+    default: ""
+  comment:
+    description: 'Post the result as a pull request comment, updated on every run. Needs `pull-requests: write`.'
+    default: "true"
+  upload-sarif:
+    description: 'Send the findings to GitHub code scanning so they show on the changed lines. Needs `security-events: write`.'
+    default: "true"
+  token:
+    description: 'Token for the pull request comment and the release download.'
+    default: ${{ github.token }}
+  binary:
+    description: 'Path to a stablgo binary to use instead of a release (for testing stablgo itself).'
+    default: ""
+
+outputs:
+  score:
+    description: 'Deploy readiness score (0-100).'
+    value: ${{ steps.scan.outputs.score }}
+  verdict:
+    description: 'ready, needs-work, not-ready or incomplete.'
+    value: ${{ steps.scan.outputs.verdict }}
+  exit-code:
+    description: 'stablgo''s exit code (0 ok, 1 a gate failed, 2 error or nothing analyzed).'
+    value: ${{ steps.scan.outputs.exit-code }}
+  report-dir:
+    description: 'Folder with stablgo-report.json, .md and .sarif.'
+    value: ${{ steps.scan.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install stablgo
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_BINARY: ${{ inputs.binary }}
+        ACTION_REF: ${{ github.action_ref }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: bash "$GITHUB_ACTION_PATH/action/install.sh"
+
+    - name: Check
+      id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_PG_VERSION: ${{ inputs.pg-version }}
+        INPUT_LANG: ${{ inputs.lang }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_SARIF: ${{ inputs.upload-sarif }}
+      run: bash "$GITHUB_ACTION_PATH/action/scan.sh"
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && steps.scan.outputs.markdown != ''
+      continue-on-error: true # a fork's read-only token can't comment
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPORT_MD: ${{ steps.scan.outputs.markdown }}
+      run: bash "$GITHUB_ACTION_PATH/action/comment.sh"
+
+    - name: Upload findings to code scanning
+      if: inputs.upload-sarif == 'true' && steps.scan.outputs.sarif != ''
+      continue-on-error: true # code scanning needs security-events: write (and GHAS on private repos)
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.scan.outputs.sarif }}
+        category: stablgo
+
+    - name: Gate
+      shell: bash
+      env:
+        CODE: ${{ steps.scan.outputs.exit-code }}
+      run: exit "${CODE:-2}"
