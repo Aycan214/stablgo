@@ -141,6 +141,40 @@ func TestCutNamesThatClash(t *testing.T) {
 	}
 }
 
+// Dropping an old name and adding a new one that is cut to the same text is
+// how such a constraint gets replaced.
+func TestCutNamesThatAreDropped(t *testing.T) {
+	long := strings.Repeat("a", 63)
+	drop := "ALTER TABLE users DROP CONSTRAINT IF EXISTS " + long + "x"
+	add := "ALTER TABLE users ADD CONSTRAINT " + long + "y CHECK (age > 0) NOT VALID"
+	var found []scanner.Finding
+	for _, f := range restOf(checkSQL(t, "sql", "", "", drop+"; "+add)) {
+		if f.RuleID == "design.identifier-too-long" {
+			found = append(found, f)
+		}
+	}
+	if len(found) != 1 || found[0].Statement != 2 || found[0].Severity != scanner.SeverityMedium {
+		t.Errorf("%+v", found)
+	}
+}
+
+// A primary key that a later migration drops is not the CREATE TABLE's fault.
+func TestKeyDroppedLater(t *testing.T) {
+	set := sources.Set{Files: []sources.File{
+		{Path: "1.sql", SQL: "CREATE TABLE a (x bigint PRIMARY KEY);"},
+		{Path: "2.sql", SQL: "ALTER TABLE a DROP CONSTRAINT a_pkey;"},
+	}}
+	rep, err := Run(context.Background(), set, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range rep.Findings {
+		if f.RuleID == "design.table-without-pk" || f.URL == "1.sql" {
+			t.Errorf("%s in %s", f.RuleID, f.URL)
+		}
+	}
+}
+
 func TestTransactionNesting(t *testing.T) {
 	const sql = "BEGIN; SELECT 1; COMMIT"
 	for tool, want := range map[string]struct {

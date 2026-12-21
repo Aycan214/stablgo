@@ -56,6 +56,11 @@ func (f *File) checkRename(table, dropped string, col *catalog.Column) bool {
 
 	match, confidence := "", scanner.ConfidenceLikely
 	for _, a := range adds {
+		if a.name == dropped {
+			return false // the same column again, empty: not another name
+		}
+	}
+	for _, a := range adds {
 		if (col == nil || col.Type.Name == "" || col.Type.Name == a.typ.Name) && similar(dropped, a.name) {
 			match = a.name
 			break

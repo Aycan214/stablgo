@@ -4,6 +4,7 @@ package sqlparse
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -92,9 +93,13 @@ func Parse(src string) (*File, error) {
 			s.Err, s.ErrLine = errSplit, s.Line
 		default:
 			s.Node, s.Kind = nodes[0].GetStmt(), Kind(nodes[0].GetStmt())
+			if inner, comments, ok := single(s); ok {
+				s, f.Comments = inner, append(f.Comments, comments...)
+			}
 		}
 		f.Statements = append(f.Statements, s)
 	}
+	slices.SortStableFunc(f.Comments, func(a, b Comment) int { return a.Start - b.Start })
 	return f, nil
 }
 

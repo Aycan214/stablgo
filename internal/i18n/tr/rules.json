@@ -132,7 +132,7 @@
     },
     "process.dynamic-sql": {
       "title": "DO bloğu içinde şema değişikliği",
-      "description": "stablgo DO bloklarının içine bakmaz, çünkü içindeki SQL çalışırken oluşturulabilir. Bloktaki komutların aldığı kilitler ve yol açtığı veri kaybı bu raporda yer almaz.",
+      "description": "stablgo bir DO bloğunun içine yalnızca tek bir sabit komut çalıştırıyorsa bakar. Bu blok daha fazlasını yapıyor ya da SQL'ini çalışırken oluşturuyor. Bloktaki komutların aldığı kilitler ve yol açtığı veri kaybı bu raporda yer almaz.",
       "remediation": "Mümkünse komutları düz SQL olarak yazın. Değilse bloğu elle kontrol edin."
     },
     "data.drop-table": {

@@ -230,7 +230,11 @@ func (b *builder) drop(s *pg.DropStmt) {
 			if i := b.cat.Index(index); i != nil {
 				table = i.Table
 			}
-			b.add(op, table).Name = index
+			a := b.add(op, table)
+			a.Name = index
+			if table == index && s.GetMissingOk() {
+				a.Unsure = i18n.T("no migration creates this index, so it may not exist")
+			}
 		case pg.ObjectType_OBJECT_TABLE, pg.ObjectType_OBJECT_MATVIEW:
 			table := b.name(parts)
 			b.add("drop-table", table)

@@ -94,25 +94,29 @@ func (f *File) keepsName(old string) bool {
 	return false
 }
 
-// setsDefault reports whether a later statement of the file gives a column a
-// default again. Prisma does that around a change of the column's type.
-func (f *File) setsDefault(table, name string) bool {
-	return slices.ContainsFunc(f.parsed.Statements[f.index+1:], func(s sqlparse.Statement) bool {
+// goesOn reports whether this statement or a later one of the file also does
+// something else to a table.
+func (f *File) goesOn(table string, match func(*pg.AlterTableCmd) bool) bool {
+	return slices.ContainsFunc(f.parsed.Statements[f.index:], func(s sqlparse.Statement) bool {
 		a := s.Node.GetAlterTableStmt()
-		return a != nil && f.cat.Name(a.GetRelation()) == table && slices.ContainsFunc(a.GetCmds(), func(c *pg.Node) bool {
-			cmd := c.GetAlterTableCmd()
-			return cmd.GetSubtype() == pg.AlterTableType_AT_ColumnDefault && cmd.GetName() == name && cmd.GetDef() != nil
-		})
+		return a != nil && f.cat.Name(a.GetRelation()) == table &&
+			slices.ContainsFunc(a.GetCmds(), func(c *pg.Node) bool { return match(c.GetAlterTableCmd()) })
 	})
 }
 
 func (f *File) checkDropDefault(table, name string) {
-	if f.setsDefault(table, name) {
+	// Tools drop a default and set it again around a change of the type.
+	if f.goesOn(table, func(cmd *pg.AlterTableCmd) bool {
+		return cmd.GetSubtype() == pg.AlterTableType_AT_ColumnDefault && cmd.GetName() == name && cmd.GetDef() != nil
+	}) {
 		return
 	}
 	col := f.cat.TableNamed(table).Columns[name]
 	full := table + "." + name
-	evidence, required := i18n.Tf("INSERTs without %s lose their value", full), col != nil && col.NotNull
+	required := col != nil && col.NotNull && !f.goesOn(table, func(cmd *pg.AlterTableCmd) bool {
+		return cmd.GetSubtype() == pg.AlterTableType_AT_DropNotNull && cmd.GetName() == name
+	})
+	evidence := i18n.Tf("INSERTs without %s lose their value", full)
 	switch {
 	case col != nil && f.thisDeploy(col.AddedIn):
 		// Django writes ADD COLUMN … DEFAULT and drops the default right away.

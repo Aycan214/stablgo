@@ -12,6 +12,7 @@ import (
 const dataBase = base + `
 CREATE TABLE items (id bigint PRIMARY KEY, order_id bigint REFERENCES orders (id), qty bigint NOT NULL DEFAULT 1, note text DEFAULT 'x',
 	price numeric(12,4), sku text UNIQUE, seen timestamptz, score float8, feeling mood, CONSTRAINT qty_ok CHECK (qty > 0));
+CREATE TABLE seats (a int, b int, c int REFERENCES orders (id), note text, UNIQUE (a, b));
 CREATE VIEW order_list AS SELECT o.id FROM orders o;
 CREATE SCHEMA app;
 CREATE TABLE app.a (x int);
@@ -35,7 +36,10 @@ var dataCases = map[string][]dataCase{
 		{"ALTER TABLE users DROP COLUMN bio", "data.drop-column", "public.users.bio", ""},
 		{"ALTER TABLE users ADD COLUMN a int; ALTER TABLE users DROP COLUMN a", "", "", ""},
 		{"ALTER TABLE users DROP COLUMN id", "data.drop-column data.drop-column-drops-key", "", ""},
-		{"ALTER TABLE items DROP COLUMN sku", "data.drop-column data.drop-column-drops-key", "", ""},
+		{"ALTER TABLE items DROP COLUMN sku", "data.drop-column", "", ""}, // nothing is left to be unique
+		{"ALTER TABLE seats DROP COLUMN b", "data.drop-column data.drop-column-drops-key", "", ""},
+		{"ALTER TABLE users DROP CONSTRAINT users_pkey, DROP COLUMN id, ADD CONSTRAINT users_pkey PRIMARY KEY (email)", "data.drop-column data.unique-on-existing-data", "", ""},
+		{"ALTER TABLE users DROP COLUMN id; ALTER TABLE users ADD PRIMARY KEY (email)", "data.drop-column data.unique-on-existing-data", "", ""},
 		{"DROP SCHEMA app CASCADE", "data.drop-schema-cascade", "app.a", ""},
 		{"DROP SCHEMA app", "", "", ""},
 		{"DROP TYPE mood CASCADE", "data.cascade-drop", "public.items.feeling", ""},
@@ -51,6 +55,7 @@ var dataCases = map[string][]dataCase{
 		{`ALTER TABLE users DROP COLUMN created; ALTER TABLE users ADD COLUMN created_at timestamp`, "data.rename-as-drop-add", "created_at", ""},
 		{`ALTER TABLE users ADD COLUMN created_at timestamp; ALTER TABLE users DROP COLUMN created`, "data.rename-as-drop-add", "created_at", ""},
 		{`ALTER TABLE users DROP COLUMN bio; ALTER TABLE users ADD COLUMN headline text`, "data.rename-as-drop-add", "headline", ""},
+		{`ALTER TABLE users DROP COLUMN bio; ALTER TABLE users ADD COLUMN bio text`, "data.drop-column", "public.users.bio", ""},
 		{`ALTER TABLE users DROP COLUMN bio; ALTER TABLE users ADD COLUMN headline int`, "data.drop-column", "", ""},
 		{`ALTER TABLE users ADD COLUMN headline text; UPDATE users SET headline = bio WHERE id = 1; ALTER TABLE users DROP COLUMN bio`, "data.drop-column", "", ""},
 		{`ALTER TABLE users DROP COLUMN bio; ALTER TABLE orders ADD COLUMN bio2 text`, "data.drop-column", "", ""},
@@ -92,6 +97,10 @@ var dataCases = map[string][]dataCase{
 		{"ALTER TABLE items DROP CONSTRAINT qty_ok", "data.drop-constraint", "CHECK qty_ok", ""},
 		{"ALTER TABLE items DROP CONSTRAINT items_order_id_fkey", "data.drop-constraint", "FOREIGN KEY", ""},
 		{"ALTER TABLE items DROP CONSTRAINT items_order_id_fkey; ALTER TABLE items ADD CONSTRAINT other FOREIGN KEY (order_id) REFERENCES orders (id) ON DELETE CASCADE NOT VALID", "", "", ""},
+		{"ALTER TABLE seats DROP CONSTRAINT seats_c_fkey; ALTER TABLE seats DROP COLUMN c", "data.drop-column", "", ""},
+		{"ALTER TABLE seats DROP CONSTRAINT seats_c_fkey; DROP TABLE seats", "data.drop-table", "", ""},
+		{"ALTER TABLE seats DROP CONSTRAINT seats_c_fkey; DROP TABLE orders", "data.drop-table", "", ""},
+		{"ALTER TABLE seats DROP CONSTRAINT seats_c_fkey; ALTER TABLE seats DROP COLUMN note", "data.drop-column data.drop-constraint", "", ""},
 		{"ALTER TABLE items DROP CONSTRAINT qty_ok, ADD CONSTRAINT qty_ok CHECK (qty > 1) NOT VALID", "", "", ""},
 		{"ALTER TABLE users ADD CONSTRAINT c CHECK (name IS NOT NULL) NOT VALID; ALTER TABLE users VALIDATE CONSTRAINT c; ALTER TABLE users ALTER name SET NOT NULL; ALTER TABLE users DROP CONSTRAINT c", "", "", ""},
 		{"CREATE UNIQUE INDEX CONCURRENTLY u ON users (email)", "data.unique-on-existing-data", "public.users", "GROUP BY email HAVING count(*) > 1"},
@@ -115,6 +124,8 @@ var dataCases = map[string][]dataCase{
 		{"ALTER TABLE items ALTER COLUMN note DROP DEFAULT", "compat.drop-default-breaks-inserts", "store NULL", ""},
 		{"ALTER TABLE items ALTER COLUMN note SET DEFAULT 'y'", "", "", ""},
 		{"ALTER TABLE items ALTER COLUMN qty DROP DEFAULT; ALTER TABLE items ALTER COLUMN qty SET DEFAULT 2", "", "", ""},
+		{"ALTER TABLE items ALTER COLUMN qty DROP DEFAULT, ALTER COLUMN qty TYPE bigint, ALTER COLUMN qty SET DEFAULT 2", "", "", ""},
+		{"ALTER TABLE items ALTER COLUMN qty DROP NOT NULL, ALTER COLUMN qty DROP DEFAULT", "compat.drop-default-breaks-inserts", "store NULL", ""},
 		{"ALTER TABLE users ADD COLUMN a int NOT NULL DEFAULT 0; ALTER TABLE users ALTER COLUMN a DROP DEFAULT", "compat.drop-default-breaks-inserts", "doesn't know", ""},
 		{"ALTER TABLE users ADD COLUMN a int DEFAULT 0; ALTER TABLE users ALTER COLUMN a DROP DEFAULT", "", "", ""},
 	},

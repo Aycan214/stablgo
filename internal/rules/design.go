@@ -85,6 +85,9 @@ func (f *File) checkDesign() {
 		if s.GetRelation().GetRelpersistence() == "u" {
 			f.about(unloggedTable, table, "", table, nil)
 		}
+		if hasPrimaryKey(s) {
+			return // if it is dropped later, that is where the finding belongs
+		}
 		// The key may follow in an ALTER TABLE, so ask at the end.
 		f.later(func() bool {
 			t := f.cat.TableNamed(table)
@@ -98,6 +101,15 @@ func (f *File) checkDesign() {
 			}
 		}
 	}
+}
+
+func hasPrimaryKey(s *pg.CreateStmt) bool {
+	return slices.ContainsFunc(s.GetTableElts(), func(e *pg.Node) bool {
+		return e.GetConstraint().GetContype() == pg.ConstrType_CONSTR_PRIMARY ||
+			slices.ContainsFunc(e.GetColumnDef().GetConstraints(), func(k *pg.Node) bool {
+				return k.GetConstraint().GetContype() == pg.ConstrType_CONSTR_PRIMARY
+			})
+	})
 }
 
 // checkKeyType finds new primary keys that are too small. A key that is also a
@@ -135,9 +147,13 @@ func (f *File) checkNames() {
 	// The parser has already cut long names, so they come from the text.
 	for _, name := range sqlparse.LongNames(f.stmt.Text, maxName) {
 		short := cut(name, maxName)
+		if onlyDrops(f.stmt.Node, short) {
+			continue // PostgreSQL cuts it the same way and finds it
+		}
 		evidence := i18n.Tf("%s has %d bytes and becomes %s", name, len(name), short)
 		clash := slices.ContainsFunc(f.parsed.Statements, func(s sqlparse.Statement) bool {
-			return slices.ContainsFunc(sqlparse.LongNames(s.Text, maxName), func(o string) bool { return o != name && cut(o, maxName) == short })
+			return !onlyDrops(s.Node, short) &&
+				slices.ContainsFunc(sqlparse.LongNames(s.Text, maxName), func(o string) bool { return o != name && cut(o, maxName) == short })
 		})
 		f.about(identifierTooLong, short, "", evidence, func(x *scanner.Finding) {
 			if clash {
@@ -148,7 +164,7 @@ func (f *File) checkNames() {
 	}
 
 	var quoted []string
-	for _, name := range f.newNames() {
+	for _, name := range newNames(f.stmt.Node) {
 		if name != "" && needsQuotes(name) && !slices.Contains(quoted, quote(name)) {
 			quoted = append(quoted, quote(name))
 		}
@@ -158,6 +174,19 @@ func (f *File) checkNames() {
 		f.reportedQuotes = true
 		f.about(identifierNeedsQuotes, strings.Join(quoted, ", "), "", some(quoted), nil)
 	}
+}
+
+// onlyDrops reports whether a statement drops the constraint or column of that
+// name, and doesn't add one.
+func onlyDrops(n *pg.Node, name string) bool {
+	drops := n.GetDropStmt() != nil
+	for _, c := range n.GetAlterTableStmt().GetCmds() {
+		cmd := c.GetAlterTableCmd()
+		if t := cmd.GetSubtype(); (t == pg.AlterTableType_AT_DropConstraint || t == pg.AlterTableType_AT_DropColumn) && cmd.GetName() == name {
+			drops = true
+		}
+	}
+	return drops && !slices.Contains(newNames(n), name)
 }
 
 // cut shortens a name the way PostgreSQL does, never in the middle of a
@@ -172,15 +201,15 @@ func cut(name string, n int) string {
 	return name[:n]
 }
 
-// newNames lists the names the statement introduces.
-func (f *File) newNames() []string {
+// newNames lists the names a statement introduces.
+func newNames(node *pg.Node) []string {
 	var out []string
 	constraints := func(d *pg.ColumnDef) {
 		for _, n := range d.GetConstraints() {
 			out = append(out, n.GetConstraint().GetConname())
 		}
 	}
-	switch n := f.stmt.Node.GetNode().(type) {
+	switch n := node.GetNode().(type) {
 	case *pg.Node_CreateStmt:
 		out = append(out, n.CreateStmt.GetRelation().GetRelname())
 		for _, e := range n.CreateStmt.GetTableElts() {

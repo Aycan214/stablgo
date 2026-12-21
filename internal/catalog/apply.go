@@ -185,7 +185,7 @@ func ConstraintColumns(k *pg.Constraint, column []string) []string {
 func (c *Catalog) addConstraint(t *Table, k *pg.Constraint, column []string, file string) {
 	cols := ConstraintColumns(k, column)
 	name := ConstraintName(t.Name, cols, k)
-	kept := &Constraint{Kind: k.GetContype(), Valid: !k.GetSkipValidation()}
+	kept := &Constraint{Kind: k.GetContype(), Valid: !k.GetSkipValidation(), Columns: cols}
 	notNull := func(names []string) {
 		for _, n := range names {
 			if col := t.Columns[n]; col != nil {
@@ -211,6 +211,7 @@ func (c *Catalog) addConstraint(t *Table, k *pg.Constraint, column []string, fil
 		if using := k.GetIndexname(); using != "" {
 			if i := c.indexes[schema+using]; i != nil {
 				cols = i.Columns
+				kept.Columns = cols
 				c.dropIndex(i.Name)
 			}
 			if k.GetConname() == "" {

@@ -51,9 +51,9 @@ type Set struct {
 // ErrNoFiles means there was nothing to check, which is never a pass.
 var ErrNoFiles = errors.New("no .sql files found")
 
-// skipDirs are folders that never hold the project's own migrations. Hidden
-// folders are skipped as well.
-var skipDirs = map[string]bool{"node_modules": true, "vendor": true}
+// skipDirs are folders that never hold the project's own migrations; testdata
+// is where Go projects keep test files. Hidden folders are skipped as well.
+var skipDirs = map[string]bool{"node_modules": true, "vendor": true, "testdata": true}
 
 // Load reads a .sql file, or every .sql file under a folder in the order a
 // migration tool runs them. A

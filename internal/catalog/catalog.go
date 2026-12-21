@@ -45,6 +45,7 @@ type Constraint struct {
 	Valid bool
 	// NotNull lists the columns that a CHECK proves to be not null.
 	NotNull []string
+	Columns []string // as they were called when it was added; empty for a CHECK
 	// References is the other table of a foreign key.
 	References string
 	Index      string // of a primary key or unique constraint

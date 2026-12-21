@@ -189,7 +189,7 @@ func (f *File) checkAlter(table string, cmd *pg.AlterTableCmd) {
 			f.about(dropColumn, table, name, i18n.Tf("%s and its values are deleted", table+"."+name), nil)
 		}
 		for _, i := range f.cat.Indexes(table) {
-			if i.Unique && slices.Contains(i.Columns, name) {
+			if i.Unique && slices.Contains(i.Columns, name) && f.losesKey(t, i) {
 				f.about(dropColumnDropsKey, table, name, i18n.Tf("%s is dropped with %s", i.Name, name), nil)
 				break
 			}
@@ -250,12 +250,56 @@ func (f *File) checkRequired(table string, cmd *pg.AlterTableCmd) {
 	})
 }
 
+// losesKey reports whether a table is worse off without an index that goes
+// with one of its columns. A unique column that is dropped needs no unique
+// index any more, and a key that is dropped by name or replaced is no surprise.
+func (f *File) losesKey(t *catalog.Table, i *catalog.Index) bool {
+	for name, k := range t.Constraints {
+		if k.Index != i.Name {
+			continue
+		}
+		dropped := slices.ContainsFunc(f.stmt.Node.GetAlterTableStmt().GetCmds(), func(c *pg.Node) bool {
+			cmd := c.GetAlterTableCmd()
+			return cmd.GetSubtype() == pg.AlterTableType_AT_DropConstraint && cmd.GetName() == name
+		})
+		if dropped || f.replacesConstraint(t.Name, name, k) {
+			return false
+		}
+		if k.Kind == pg.ConstrType_CONSTR_PRIMARY {
+			return true
+		}
+	}
+	return len(i.Columns) > 1
+}
+
+// goesAnyway reports whether the file also drops what a constraint is on: its
+// table, one of its columns, or the table a foreign key points to.
+func (f *File) goesAnyway(table string, k *catalog.Constraint) bool {
+	for _, s := range f.parsed.Statements {
+		if d := s.Node.GetDropStmt(); d.GetRemoveType() == pg.ObjectType_OBJECT_TABLE {
+			for _, o := range d.GetObjects() {
+				if name := f.fullName(catalog.Strings(o.GetList().GetItems())); name == table || k != nil && name == k.References {
+					return true
+				}
+			}
+		}
+		if a := s.Node.GetAlterTableStmt(); a != nil && k != nil && f.cat.Name(a.GetRelation()) == table {
+			for _, c := range a.GetCmds() {
+				if cmd := c.GetAlterTableCmd(); cmd.GetSubtype() == pg.AlterTableType_AT_DropColumn && slices.Contains(k.Columns, cmd.GetName()) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (f *File) checkDropConstraint(t *catalog.Table, name string) {
 	k := t.Constraints[name]
 	if k != nil && len(k.NotNull) > 0 && !slices.ContainsFunc(k.NotNull, func(c string) bool { return t.Columns[c] == nil || !t.Columns[c].NotNull }) {
 		return // the last step of making a column NOT NULL safely
 	}
-	if f.replacesConstraint(t.Name, name, k) {
+	if f.replacesConstraint(t.Name, name, k) || f.goesAnyway(t.Name, k) {
 		return
 	}
 	kind := ""

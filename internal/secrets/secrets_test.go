@@ -15,12 +15,20 @@ func TestRedact(t *testing.T) {
 		`SELECT dblink_connect('host=h password=s3cr')`,
 		`CREATE SUBSCRIPTION s CONNECTION 'postgres://u:s3cr@h/db' PUBLICATION p`,
 		`ALTER ROLE a PASSWORD 's3cr''et never closed`,
+		`ALTER ROLE a PASSWORD's3cr''et'`,
+		`CREATE USER MAPPING FOR a SERVER s OPTIONS (user 'password',password's3cr''et')`,
+		`UPDATE u SET kind = 'password', password='s3cr''et'`,
+		`UPDATE u SET kind = 'password' /* don't */, "it's" = 1, password='s3cr''et'`,
+		"ALTER TABLE a ADD b text; -- it isn't\nALTER ROLE a PASSWORD's3cr''et'",
+		`SELECT format('ALTER ROLE a PASSWORD ''s3cr''')`,
 	} {
 		if got := Redact(sql); strings.Contains(got, secret[:4]) || strings.Contains(got, "never closed") {
 			t.Errorf("%s\n  leaked: %s", sql, got)
 		}
 	}
-	for _, sql := range []string{`ALTER TABLE users ADD COLUMN password text NOT NULL`, `ALTER TABLE users DROP COLUMN password`} {
+	for _, sql := range []string{`ALTER TABLE users ADD COLUMN password text NOT NULL`, `ALTER TABLE users DROP COLUMN password`,
+		`CREATE TYPE login AS ENUM ('password', 'github', 'reset password', 'oidc')`,
+		`UPDATE users SET login_type = 'password' WHERE login_type = 'none'`} {
 		if got := Redact(sql); got != sql {
 			t.Errorf("%q became %q", sql, got)
 		}
@@ -37,6 +45,9 @@ func TestFind(t *testing.T) {
 		"CREATE ROLE a PASSWORD 'CHANGE_ME'":                      "",
 		"CREATE ROLE a PASSWORD NULL":                             "",
 		"CREATE ROLE a PASSWORD ''":                               "",
+		"CREATE TYPE login AS ENUM ('password', 'github')":        "",
+		"INSERT INTO t VALUES ('password','x')":                   "",
+		"SELECT format('ALTER ROLE a PASSWORD ''hunter2''')":      "password",
 		"SELECT dblink_connect('host=h password=x1')":             "password",
 		"SELECT 'postgres://u:pw1@h/db'":                          "password",
 		"SELECT 'https://example.com:8080/a@b'":                   "",

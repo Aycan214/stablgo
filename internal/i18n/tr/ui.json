@@ -189,6 +189,7 @@
     "no gate configured (use --fail-on)": "kalite kapısı ayarlanmamış (--fail-on kullanın)",
     "no issues": "sorun yok",
     "no migration changed since %s": "%s ile karşılaştırınca değişen migration yok",
+    "no migration creates this index, so it may not exist": "bu indeksi oluşturan bir migration yok, indeks hiç var olmayabilir",
     "no migration creates this table, so it may not exist": "bu tabloyu oluşturan bir migration yok, tablo hiç var olmayabilir",
     "no reason given": "gerekçe yazılmamış",
     "not analyzed": "analiz edilemedi",

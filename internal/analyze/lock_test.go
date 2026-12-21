@@ -327,14 +327,57 @@ func TestLockRulesByVersion(t *testing.T) {
 // What stablgo can't see must not pass silently.
 func TestDynamicSQL(t *testing.T) {
 	for sql, want := range map[string]bool{
-		"DO $$ BEGIN ALTER TABLE users ADD COLUMN a int; END $$":                            true,
-		"DO $$ BEGIN EXECUTE format('drop table %I', 'users'); END $$ LANGUAGE plpgsql":     true,
-		"DO $$ BEGIN PERFORM 1; END $$":                                                     false,
+		"DO $$ BEGIN ALTER TABLE users ADD COLUMN a int; ALTER TABLE users ADD COLUMN b int; END $$":      true,
+		"DO $$ BEGIN IF a THEN ALTER TABLE users ADD COLUMN a int; ELSE DROP TABLE users; END IF; END $$": true,
+		"DO $$ DECLARE a int; BEGIN ALTER TABLE users ADD COLUMN a int; END $$":                           true,
+		"DO $$ BEGIN CREATE INDEX CONCURRENTLY i ON users (age); END $$":                                  true,
+		"DO $$ BEGIN DROP TABLE users; EXCEPTION WHEN others THEN DROP TABLE orders; END $$":              true,
+		"DO $$ BEGIN EXECUTE format('drop table %I', 'users'); END $$ LANGUAGE plpgsql":                   true,
+		"DO $$ BEGIN PERFORM 1; END $$": false,
 		"CREATE FUNCTION g() RETURNS int LANGUAGE plpgsql AS $$ BEGIN DROP TABLE x; END $$": false,
 	} {
 		f := checkSQL(t, "sql", "", "", sql)
 		if (len(f) == 1 && f[0].RuleID == "process.dynamic-sql" && f[0].NeedsReview()) != want || !want && len(f) > 0 {
 			t.Errorf("%s: %+v", sql, f)
+		}
+	}
+}
+
+// A DO block with one fixed command is checked like the command itself.
+func TestSingleCommandBlock(t *testing.T) {
+	const fk = "ALTER TABLE orders ADD CONSTRAINT c FOREIGN KEY (user_id) REFERENCES users (id)"
+	for _, sql := range []string{
+		"DO $$ BEGIN\n" + fk + ";\nEND $$",
+		"DO $$ BEGIN\n" + fk + ";\nEXCEPTION\n WHEN duplicate_object THEN null;\nEND $$;",
+		"DO $x$ BEGIN -- once; only\n" + fk + "; EXCEPTION WHEN duplicate_object THEN NULL; WHEN others THEN RAISE NOTICE 'no; %', SQLERRM; END; $x$ LANGUAGE plpgsql",
+		"DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'then') THEN\n" + fk + "; END IF; END $$",
+	} {
+		f := onlyLocks(checkSQL(t, "sql", "", "", t2+"\n"+sql))
+		if len(f) != 1 || f[0].RuleID != "lock.fk-not-valid" || f[0].Line != 2+strings.Count(sql[:strings.Index(sql, "ALTER")], "\n") {
+			t.Errorf("%s\n  %+v", sql, f)
+		}
+	}
+}
+
+// 'x' can't be used as a value of the enum yet, but it can be compared as text.
+func TestNewEnumValueAsText(t *testing.T) {
+	for check, want := range map[string]string{
+		"(feeling = 'sad')":                                 "lock.enum-add-value-in-transaction",
+		"(feeling::text = 'sad')":                           "",
+		"(('sad'::text = feeling::text) = (age IS NULL))":   "",
+		"(feeling::text IN ('ok', 'sad'))":                  "",
+		"(feeling::text = 'ok' OR feeling IN ('sad'))":      "lock.enum-add-value-in-transaction",
+		"(feeling::text = 'sad' AND feeling = 'sad'::mood)": "lock.enum-add-value-in-transaction",
+	} {
+		sql := t2 + "BEGIN; ALTER TYPE mood ADD VALUE 'sad'; ALTER TABLE users ADD CONSTRAINT c CHECK " + check + " NOT VALID; COMMIT"
+		got := ""
+		for _, f := range onlyLocks(checkSQL(t, "sql", "", "", sql)) {
+			if f.RuleID == "lock.enum-add-value-in-transaction" {
+				got = f.RuleID
+			}
+		}
+		if got != want {
+			t.Errorf("%s: %q, want %q", check, got, want)
 		}
 	}
 }
@@ -346,6 +389,7 @@ func TestUnsureFindingsNeedReview(t *testing.T) {
 		"ALTER TABLE unknown_table ALTER COLUMN a TYPE text":      scanner.ConfidenceReview,
 		"ALTER TABLE users ALTER COLUMN created TYPE timestamptz": scanner.ConfidenceReview,
 		"ALTER TABLE users ADD COLUMN a int DEFAULT mystery()":    scanner.ConfidenceReview,
+		"DROP INDEX IF EXISTS never_heard_of":                     scanner.ConfidenceReview,
 		"ALTER TABLE users ADD COLUMN a uuid DEFAULT uuidv7()":    scanner.ConfidenceLikely,
 	} {
 		if f := onlyLocks(checkSQL(t, "sql", "", "", t2+sql)); len(f) != 1 || f[0].Confidence != want {

@@ -66,7 +66,7 @@ func (f *File) track() {
 	if in, _ := f.transaction(); in {
 		for _, a := range f.actions {
 			for _, e := range a.Effects {
-				if e.Blocks.Writes && f.busy(e.Object) {
+				if e.Blocks.Writes && f.busy(e.Object) && a.Unsure == "" {
 					f.held = append(f.held, heldLock{object: e.Object, mode: e.Lock, line: f.stmt.Line})
 				}
 			}
@@ -126,13 +126,34 @@ func constant(n *pg.Node) string {
 func (f *File) usesAdded() string {
 	found := ""
 	if len(f.added) > 0 && f.stmt.Node.GetAlterEnumStmt() == nil {
+		plain := map[*pg.A_Const]bool{} // compared as text, which is allowed
 		sqlparse.Walk(f.stmt.Node, func(m proto.Message) {
-			if c, ok := m.(*pg.A_Const); ok && slices.Contains(f.added, c.GetSval().GetSval()) {
-				found = c.GetSval().GetSval()
+			switch m := m.(type) {
+			case *pg.A_Expr: // seen before the literals below it
+				for _, sides := range [][2]*pg.Node{{m.GetLexpr(), m.GetRexpr()}, {m.GetRexpr(), m.GetLexpr()}} {
+					if isText(sides[0]) {
+						for _, n := range append(sides[1].GetList().GetItems(), sides[1]) {
+							if isText(n) {
+								n = n.GetTypeCast().GetArg()
+							}
+							plain[n.GetAConst()] = true
+						}
+					}
+				}
+			case *pg.A_Const:
+				if value := m.GetSval().GetSval(); !plain[m] && slices.Contains(f.added, value) {
+					found = value
+				}
 			}
 		})
 	}
 	return found
+}
+
+// isText recognizes x::text.
+func isText(n *pg.Node) bool {
+	name := catalog.ParseType(n.GetTypeCast().GetTypeName()).Name
+	return n.GetTypeCast() != nil && (name == "text" || name == "varchar")
 }
 
 // changesManyRows reports whether a statement reads or writes a number of

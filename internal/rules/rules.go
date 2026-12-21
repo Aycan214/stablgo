@@ -40,7 +40,7 @@ var dynamicSQL = scanner.Rule{
 	Category: scanner.CategoryProcess,
 	Title:    "Schema change inside a DO block",
 	Severity: scanner.SeverityMedium,
-	Description: "stablgo doesn't look inside DO blocks, because their SQL can be put together while they run. " +
+	Description: "stablgo looks inside a DO block only when it runs a single fixed command. This one does more, or puts its SQL together while it runs. " +
 		"The locks and data loss of the commands in it are not part of this report.",
 	Remediation: "Write the commands as plain statements if you can. Otherwise check the block by hand.",
 	References:  []string{docs + "sql-do.html"},

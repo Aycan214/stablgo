@@ -39,6 +39,7 @@ All 63 rules planned for the first release. A clean folder can be "ready" now.
   undo files are left out.
 - `--base main` checks only what a branch changed.
 
+- `DO` blocks that run one fixed command are checked like the command itself.
 - PostgreSQL 17's own parser, embedded as WebAssembly: no CGO, no PostgreSQL
   install. The compiled parser is cached, so only the first run is slow.
 - Reads `.sql` files statement by statement. A statement that can't be parsed

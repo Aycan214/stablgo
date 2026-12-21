@@ -101,6 +101,10 @@ ignore:
 
 ## Good to know
 
+- A `DO` block that runs one fixed command, as Drizzle writes its foreign keys,
+  is checked like the command itself. Other blocks are marked for a check by
+  hand.
+- Folders named `testdata`, `node_modules` and `vendor` are left out.
 - SQL is read with the PostgreSQL 17 grammar. Syntax that only exists in 18 or
   19 is reported as not analyzed.
 - The compiled parser is cached in your user cache folder. Set

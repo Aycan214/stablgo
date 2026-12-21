@@ -20,7 +20,7 @@ func write(t *testing.T, path string) {
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
-	for _, p := range []string{"db/2.sql", "db/1.SQL", "db/a/migration.sql", "db/readme.md", "db/node_modules/x.sql", "db/.git/y.sql"} {
+	for _, p := range []string{"db/2.sql", "db/1.SQL", "db/a/migration.sql", "db/readme.md", "db/node_modules/x.sql", "db/.git/y.sql", "db/testdata/fixtures/1.up.sql"} {
 		write(t, p)
 	}
 	files, err := Load("db")
