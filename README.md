@@ -105,3 +105,8 @@ ignore:
   19 is reported as not analyzed.
 - The compiled parser is cached in your user cache folder. Set
   `STABLGO_CACHE_DIR` to move it, or to `off` to disable it.
+
+## License
+
+[MIT](LICENSE). The embedded PostgreSQL parser and the Go modules have their own
+licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
