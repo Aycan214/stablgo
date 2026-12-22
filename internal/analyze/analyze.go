@@ -116,10 +116,19 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 		Target: opts.Target, StartedAt: time.Now(), Postgres: opts.Postgres, Rules: Rules(),
 		Base: opts.Base, Coverage: scanner.Coverage{Unanalyzable: []scanner.Unanalyzable{}, Undo: set.Undo},
 	}
+	for _, f := range set.Foreign {
+		rep.Coverage.OtherDatabase = append(rep.Coverage.OtherDatabase, scanner.OtherDatabase{Path: f.Path, Database: f.Database, Why: f.Why})
+	}
 	if s := opts.Stats; s != nil {
 		describeStats(rep, s, cmp.Or(opts.Now, time.Now()))
 	}
 	versionKnown := rep.Postgres.TargetVersion != ""
+	if s := set.Server; !versionKnown && s.Major >= MinPostgres && s.Major <= MaxPostgres {
+		rep.Postgres.TargetVersion, rep.Postgres.Source = strconv.Itoa(s.Major), s.From
+		if len(s.Others) > 0 {
+			rep.Notes = append(rep.Notes, i18n.Tf("The project names several PostgreSQL versions; %d from %s counts, as the oldest. Others: %s. Set pg-version to say which one is right", s.Major, s.From, strings.Join(s.Others[:min(len(s.Others), 4)], ", ")))
+		}
+	}
 	if rep.Postgres.TargetVersion == "" {
 		rep.Postgres.TargetVersion, rep.Postgres.Source = strconv.Itoa(DefaultPostgres), "default"
 	}
@@ -187,6 +196,9 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 		}
 		checker := rules.NewFile(file, parsed, cat, version, versionKnown, thisDeploy)
 		checker.SetStats(opts.Stats)
+		if !versionKnown && rep.Postgres.Source == set.Server.From {
+			checker.SetVersionFile(set.Server.From)
+		}
 		for _, f := range names.Check(file) {
 			keep(f)
 		}

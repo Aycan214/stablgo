@@ -15,6 +15,15 @@ PostgreSQL 18 is understood, not only read:
 - A generated fix is only offered if it reads back as the statement it was made
   from.
 
+stablgo finds out more by itself:
+
+- The PostgreSQL version comes from the project if you don't give one: from
+  Terraform, Supabase or Render files, then compose files, CI workflows and
+  tool versions. If they disagree, the oldest counts and the report says so.
+- Migrations for SQLite, MySQL and other databases are left out and listed. If
+  a folder has nothing else, stablgo stops with exit code 2 and names the
+  database, instead of giving PostgreSQL advice about it.
+
 All 63 rules planned for the first release. A clean folder can be "ready" now.
 
 - Security: credentials written in a migration, and triggers that are switched

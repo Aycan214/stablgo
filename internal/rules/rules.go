@@ -67,6 +67,9 @@ type File struct {
 	version int
 	// versionKnown is false when the PostgreSQL version is only the default.
 	versionKnown bool
+	// versionFile is the project file that names the version, if that is all
+	// there is to know.
+	versionFile string
 	// thisDeploy reports whether a file is part of the deploy that is being
 	// checked: what it creates is empty and nobody uses it yet.
 	thisDeploy func(path string) bool
@@ -103,6 +106,11 @@ type heldLock struct {
 func NewFile(src sources.File, parsed *sqlparse.File, cat *catalog.Catalog, version int, versionKnown bool, thisDeploy func(path string) bool) *File {
 	return &File{src: src, parsed: parsed, cat: cat, version: version, versionKnown: versionKnown, thisDeploy: thisDeploy, section: -1}
 }
+
+// SetVersionFile says that the version comes from a file of the project, such as
+// docker-compose.yml. The servers may run another one, so it is no basis for a
+// fix that older versions reject.
+func (f *File) SetVersionFile(path string) { f.versionFile = path }
 
 // Check runs the rules over statement i, which must be the next one, and
 // returns the findings and the statement's effects. The caller applies the

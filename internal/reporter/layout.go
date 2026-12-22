@@ -95,6 +95,9 @@ func Notes(rep *scanner.Report) []string {
 	if n := len(rep.Coverage.Undo); n > 0 {
 		out = append(out, i18n.Tf("%d undo file(s) are not checked: a deploy doesn't run them", n))
 	}
+	if other := rep.Coverage.OtherDatabase; len(other) > 0 {
+		out = append(out, i18n.Tf("%d file(s) are for another database and were not checked, e.g. %s: %s (%s). stablgo checks PostgreSQL only", len(other), other[0].Path, other[0].Database, other[0].Why))
+	}
 	return append(out, rep.Notes...)
 }
 

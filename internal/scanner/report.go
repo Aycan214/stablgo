@@ -37,6 +37,14 @@ type CheckResult struct {
 	DurationMs int64       `json:"duration_ms"`
 }
 
+// OtherDatabase is a migration that was left out, because it is written for
+// another database.
+type OtherDatabase struct {
+	Path     string `json:"path"`
+	Database string `json:"database"`
+	Why      string `json:"why"`
+}
+
 // Postgres is the server version the migrations are checked for.
 type Postgres struct {
 	// TargetVersion is the major version, e.g. "16".
@@ -70,6 +78,8 @@ type Coverage struct {
 	HistoryUnanalyzed int `json:"history_unanalyzed"`
 	// Undo lists files that only revert a migration; a deploy doesn't run them.
 	Undo []string `json:"undo_files,omitempty"`
+	// OtherDatabase lists the migrations that are not for PostgreSQL.
+	OtherDatabase []OtherDatabase `json:"other_database,omitempty"`
 }
 
 // NothingChanged reports whether a comparison with a base branch found no

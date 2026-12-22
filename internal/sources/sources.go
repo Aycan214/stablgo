@@ -49,10 +49,18 @@ type Set struct {
 	// Undo lists the files that only revert a migration. A deploy doesn't run
 	// them, so they are not checked.
 	Undo []string
+	// Foreign lists the migrations of other databases.
+	Foreign []Foreign
+	// Server is the PostgreSQL version that the project's files name.
+	Server Server
 }
 
 // ErrNoFiles means there was nothing to check, which is never a pass.
 var ErrNoFiles = errors.New("no .sql files found")
+
+// ErrOtherDatabase means that no migration is for PostgreSQL. That is no pass
+// either.
+var ErrOtherDatabase = errors.New("stablgo checks PostgreSQL migrations only, so nothing was checked")
 
 // skipDirs are folders that never hold the project's own migrations; testdata
 // is where Go projects keep test files. Hidden folders are skipped as well.
@@ -108,10 +116,19 @@ func Load(target string) (Set, error) {
 		identify(&f, p, exists, prisma)
 		out.Files = append(out.Files, f)
 	}
-	markSkipped(out.Files, exists)
 	if len(out.Files) == 0 {
 		return Set{}, fmt.Errorf("%w under %s", ErrNoFiles, target)
 	}
+	if out.setApart(root); len(out.Files) == 0 {
+		f := out.Foreign[0]
+		return Set{}, fmt.Errorf("%w: %s is written for %s (%s)", ErrOtherDatabase, f.Path, f.Database, f.Why)
+	}
+	markSkipped(out.Files, exists)
+	dir := root
+	if !info.IsDir() {
+		dir = filepath.Dir(root)
+	}
+	out.Server = postgresOf(dir)
 	return out, nil
 }
 
@@ -124,7 +141,7 @@ func (s Set) Edit(edits map[string]string) Set {
 		identify(&f, abs, exists, prisma)
 		return f
 	}
-	out := Set{Undo: s.Undo}
+	out := Set{Undo: s.Undo, Foreign: s.Foreign, Server: s.Server}
 	seen := map[string]bool{}
 	for _, f := range s.Files {
 		if _, edited := edits[f.Abs]; edited {

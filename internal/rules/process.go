@@ -89,9 +89,13 @@ func (f *File) checkProcess() {
 		}
 		return
 	}
-	if f.versionKnown {
+	if f.versionKnown || f.versionFile != "" {
 		if n := pgmodel.Newest(f.stmt, f.cat); n.Since > f.version {
-			f.about(needsNewer, n.Name, "", i18n.Tf("%s needs PostgreSQL %d; the migrations run on %d", n.Name, n.Since, f.version), sure(true))
+			evidence := i18n.Tf("%s needs PostgreSQL %d; the migrations run on %d", n.Name, n.Since, f.version)
+			if f.versionFile != "" {
+				evidence = i18n.Tf("%s needs PostgreSQL %d; %s names %d", n.Name, n.Since, f.versionFile, f.version)
+			}
+			f.about(needsNewer, n.Name, "", evidence, sure(f.versionKnown))
 		}
 	}
 	t := f.stmt.Node.GetTransactionStmt()
