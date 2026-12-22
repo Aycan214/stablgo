@@ -13,7 +13,7 @@ import (
 // DefaultOutputDir is where reports go when --output-file is not set.
 const DefaultOutputDir = "stablgo-reports"
 
-var supportedFormats = []string{"json", "sarif", "markdown", "junit", "html"}
+var supportedFormats = []string{"json", "sarif", "markdown", "junit", "html", "gitlab", "github"}
 
 // ParseFormats parses a comma-separated --output-format value.
 func ParseFormats(raw string) ([]string, error) {
@@ -55,6 +55,8 @@ func DefaultFilename(format string) string {
 		return "stablgo-report.md"
 	case "junit":
 		return "stablgo-junit.xml"
+	case "gitlab":
+		return "stablgo-codequality.json"
 	default:
 		return "stablgo-report.html"
 	}
@@ -73,6 +75,10 @@ func Render(format string, rep *scanner.Report, gates scanner.Gates) ([]byte, er
 		return RenderJUnit(rep, gates)
 	case "html":
 		return RenderHTML(rep, gates)
+	case "gitlab":
+		return RenderGitLab(rep)
+	case "github":
+		return RenderGitHub(rep), nil
 	default:
 		return nil, fmt.Errorf("unsupported output format %q", format)
 	}
@@ -99,7 +105,8 @@ func ExportReports(rep *scanner.Report, gates scanner.Gates, formats []string, o
 		if err != nil {
 			return written, fmt.Errorf("render %s report: %w", format, err)
 		}
-		if outputFile == "-" {
+		// GitHub reads its commands from the output, so a file is no use.
+		if outputFile == "-" || format == "github" && outputFile == "" {
 			if _, err := stdout.Write(payload); err != nil {
 				return written, fmt.Errorf("write %s report to stdout: %w", format, err)
 			}

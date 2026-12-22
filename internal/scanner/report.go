@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Aycan214/stablgo/internal/catalog"
 	"github.com/Aycan214/stablgo/internal/i18n"
 	"github.com/Aycan214/stablgo/internal/pgmodel"
 )
@@ -121,6 +122,17 @@ type Report struct {
 	BaselineApplied bool
 	// Notes are remarks about the run, such as an ignore comment that expired.
 	Notes []string
+	// Schema is what the database looks like after the last migration.
+	Schema *catalog.Catalog `json:"-"`
+	// Stats says which numbers the table sizes come from, nil without any.
+	Stats *Stats
+}
+
+// Stats names the source of the table sizes.
+type Stats struct {
+	Source     string    `json:"source"`
+	CapturedAt time.Time `json:"captured_at,omitzero"`
+	Tables     int       `json:"tables"`
 }
 
 // Accepted is a finding that somebody decided to live with. It doesn't count,

@@ -310,6 +310,9 @@ func (f *File) checkForeignKeyIndex(table string, k *pg.Constraint, column []str
 				quoted[i] = quote(c)
 			}
 			x.Fix = f.fix("safe", concurrently != "", note, fmt.Sprintf("CREATE INDEX%s ON %s (%s)", concurrently, plain(table), strings.Join(quoted, ", ")))
+			if x.Fix != nil {
+				x.Fix.Apply = "" // it comes on top, and an ORM's schema has to know about it
+			}
 		})
 	})
 }

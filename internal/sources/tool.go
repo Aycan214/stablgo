@@ -43,7 +43,7 @@ var (
 // identify sets the file's tool, blanks out the part that undoes the
 // migration and notes how the tool runs it. Markers in the file come first,
 // then the names and files that only one tool uses.
-func identify(f *File, path string, exists func(parts ...string) bool) {
+func identify(f *File, path string, exists func(parts ...string) bool, prisma func(dir string) (TxMode, bool)) {
 	one := func(tool string, mode TxMode) {
 		f.Tool, f.Sections = tool, []Section{{Mode: mode}}
 	}
@@ -83,7 +83,9 @@ func identify(f *File, path string, exists func(parts ...string) bool) {
 	case exists(dir, "atlas.sum"):
 		one("atlas", TxFile)
 	case base == "migration.sql" && exists(dir, "..", "migration_lock.toml"):
-		one("prisma", TxSingleSend)
+		mode, known := prisma(filepath.Dir(dir))
+		one("prisma", mode)
+		f.TxUnsure = !known
 	case exists(dir, "meta", "_journal.json"):
 		one("drizzle", TxFile)
 	case strings.HasSuffix(strings.ToLower(base), ".up.sql"):
@@ -148,6 +150,30 @@ func undoes(path string, all map[string]bool) bool {
 		return all[dir+"up.sql"]
 	}
 	return flywayUndo.MatchString(base)
+}
+
+// runOrder says which of two files runs first.
+func runOrder(a, b string) int {
+	dirA, nameA := filepath.Split(a)
+	dirB, nameB := filepath.Split(b)
+	if dirA != dirB || !flywayName.MatchString(nameA) || !flywayName.MatchString(nameB) {
+		return natural(a, b)
+	}
+	// Flyway: V2 before V2.1 before V10, and the repeatable ones at the end.
+	if nameA[0] != nameB[0] {
+		return int(nameB[0]) - int(nameA[0])
+	}
+	split := func(name string) []string {
+		version, _, _ := strings.Cut(name[1:], "__")
+		return strings.FieldsFunc(version, func(r rune) bool { return r == '.' || r == '_' })
+	}
+	x, y := split(nameA), split(nameB)
+	for i := range min(len(x), len(y)) {
+		if c := natural(x[i], y[i]); c != 0 {
+			return c
+		}
+	}
+	return len(x) - len(y)
 }
 
 // natural orders names the way migration tools do: 2_x before 10_y.

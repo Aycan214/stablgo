@@ -118,7 +118,7 @@ func (f *File) checkDropTable(name string, ifExists, cascade bool) {
 	if !f.busy(name) {
 		return
 	}
-	evidence, change := i18n.Tf("%s and all its rows are deleted", name), (func(*scanner.Finding))(nil)
+	evidence, change := i18n.Tf("%s and all its rows are deleted", name)+f.lost(name, ""), (func(*scanner.Finding))(nil)
 	if ifExists && !f.cat.TableNamed(name).Known {
 		evidence += " (" + i18n.T("to check: ") + i18n.T("no migration creates this table, so it may not exist") + ")"
 		change = review
@@ -152,7 +152,7 @@ func (f *File) checkTruncate(s *pg.TruncateStmt) {
 		if !f.busy(table) {
 			continue
 		}
-		evidence := i18n.Tf("every row of %s is deleted", table)
+		evidence := i18n.Tf("every row of %s is deleted", table) + f.lost(table, "")
 		if others := f.cat.ReferencedBy(table); s.GetBehavior() == pg.DropBehavior_DROP_CASCADE && len(others) > 0 {
 			evidence += "; " + i18n.Tf("CASCADE also empties %s", some(others))
 		}
@@ -186,7 +186,7 @@ func (f *File) checkAlter(table string, cmd *pg.AlterTableCmd) {
 			return
 		}
 		if !f.checkRename(table, name, col) {
-			f.about(dropColumn, table, name, i18n.Tf("%s and its values are deleted", table+"."+name), nil)
+			f.about(dropColumn, table, name, i18n.Tf("%s and its values are deleted", table+"."+name)+f.lost(table, name), nil)
 		}
 		for _, i := range f.cat.Indexes(table) {
 			if i.Unique && slices.Contains(i.Columns, name) && f.losesKey(t, i) {

@@ -45,6 +45,20 @@ All 63 rules planned for the first release. A clean folder can be "ready" now.
   column also locks the table it points to; `TRUNCATE … CASCADE` locks the
   tables it empties; a new partition makes PostgreSQL read the whole default
   partition, which is now reported.
+- `stablgo fix` writes the safe version of new migrations, split into as many
+  files as it takes, for seven migration tools and numbered `.sql` files. A fix that would lead to a
+  different schema is dropped.
+- Table sizes from a stats file, a read-only connection or the config make
+  findings more or less serious, and say how many rows or values would be lost.
+  The PostgreSQL version comes from there as well.
+- `--output-format gitlab` for GitLab's Code Quality widget and `github` for
+  annotations on the changed lines; the GitHub Action uses them in private
+  repositories.
+- Prisma 7.4 and later run every statement on its own, so `CONCURRENTLY` next to
+  other statements is no longer reported there.
+- Flyway versions are ordered as Flyway does: V2, V2.1, V10, and R files last.
+- A json column and a materialized view refreshed without CONCURRENTLY count
+  more than before.
 - `ALTER SCHEMA … RENAME` is reported as breaking the running app.
 - No finding for `DROP DEFAULT` on a column that has no default, nor for type
   changes such as `timestamp` to `timestamp(6)` that keep every value.

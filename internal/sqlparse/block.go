@@ -82,7 +82,7 @@ func single(s Statement) (inner Statement, comments []Comment, ok bool) {
 		comments[i].Start += s.Start + from
 	}
 	return Statement{Text: sql, Start: s.Start + from + start, Line: s.Line - 1 + lines.at(from+start),
-		Node: nodes[0].GetStmt(), Kind: Kind(nodes[0].GetStmt())}, comments, true
+		Node: nodes[0].GetStmt(), Kind: Kind(nodes[0].GetStmt()), Block: true}, comments, true
 }
 
 // fixed reports whether a command means the same inside a block as outside.

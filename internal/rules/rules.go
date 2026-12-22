@@ -15,6 +15,7 @@ import (
 	"github.com/Aycan214/stablgo/internal/secrets"
 	"github.com/Aycan214/stablgo/internal/sources"
 	"github.com/Aycan214/stablgo/internal/sqlparse"
+	"github.com/Aycan214/stablgo/internal/stats"
 )
 
 // All lists every rule, in category order.
@@ -69,6 +70,7 @@ type File struct {
 	// thisDeploy reports whether a file is part of the deploy that is being
 	// checked: what it creates is empty and nobody uses it yet.
 	thisDeploy func(path string) bool
+	stats      *stats.Stats // nil without numbers from a database
 
 	section  int
 	explicit bool // inside BEGIN … COMMIT
@@ -130,7 +132,7 @@ func (f *File) Check(i int) ([]scanner.Finding, []pgmodel.Effect) {
 			}
 		}
 	}
-	return f.findings, effects
+	return f.sized(), effects
 }
 
 // transaction says whether the statement runs inside a transaction block.

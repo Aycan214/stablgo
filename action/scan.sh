@@ -30,6 +30,13 @@ case "${INPUT_FAIL_ON:-}" in
 esac
 formats=json,markdown
 [ "${INPUT_SARIF:-}" = true ] && formats=json,markdown,sarif
+annotate="${INPUT_ANNOTATIONS:-false}"
+if [ "$annotate" = auto ]; then
+  # Public repositories get the same from code scanning.
+  annotate=$(jq -r '.repository.private // false' "${GITHUB_EVENT_PATH:-/dev/null}" 2>/dev/null || echo false)
+  [ "${INPUT_SARIF:-}" = true ] || annotate=true
+fi
+[ "$annotate" = true ] && formats="$formats,github"
 read -r -a extra <<< "${INPUT_ARGS:-}"
 
 cd "${GITHUB_WORKSPACE:-.}" || exit 2

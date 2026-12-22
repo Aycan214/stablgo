@@ -54,6 +54,7 @@ type jsonReport struct {
 	Findings      []scanner.Finding     `json:"findings"`
 	Suppressed    []scanner.Accepted    `json:"suppressed"`
 	Notes         []string              `json:"notes,omitempty"`
+	Stats         *scanner.Stats        `json:"stats,omitempty"`
 }
 
 // list keeps an empty list "[]" instead of "null" in the JSON.
@@ -94,6 +95,7 @@ func RenderJSON(rep *scanner.Report, gates scanner.Gates) ([]byte, error) {
 		Findings:   list(rep.Findings),
 		Suppressed: list(rep.Accepted),
 		Notes:      Notes(rep),
+		Stats:      rep.Stats,
 	})
 }
 

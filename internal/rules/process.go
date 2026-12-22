@@ -132,7 +132,7 @@ func (f *File) Late() []scanner.Finding {
 			l.report()
 		}
 	}
-	return f.findings
+	return f.sized()
 }
 
 // Names knows the versions of all migrations of a run.

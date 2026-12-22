@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -28,9 +29,9 @@ func (f *File) fix(autofix string, split bool, note string, steps ...any) *scann
 			if err != nil || len(parsed.Statements) != 1 || parsed.Statements[0].Err != nil {
 				return nil
 			}
-			// REPACK can't be written back, and SET would come out as
-			// lock_timeout TO "2s".
-			if parsed.Statements[0].Repack != nil || parsed.Statements[0].Node.GetVariableSetStmt() != nil {
+			// REPACK can't be written back, SET would come out as lock_timeout
+			// TO "2s", and REINDEX in a form that needs PostgreSQL 14.
+			if parsed.Statements[0].Repack != nil || parsed.Statements[0].Node.GetReindexStmt() != nil || parsed.Statements[0].Node.GetVariableSetStmt() != nil {
 				out = append(out, s.(string)+";")
 				continue
 			}
@@ -44,7 +45,12 @@ func (f *File) fix(autofix string, split bool, note string, steps ...any) *scann
 		}
 		out = append(out, sql+";")
 	}
-	return &scanner.Fix{Autofix: autofix, SQL: strings.Join(out, "\n"), RunnerNote: note, Split: split}
+	apply := ""
+	// A fix for one of several subcommands would lose the others.
+	if len(f.stmt.Node.GetAlterTableStmt().GetCmds()) <= 1 && len(f.stmt.Node.GetDropStmt().GetObjects()) <= 1 && !f.stmt.Block {
+		apply = "replace"
+	}
+	return &scanner.Fix{Autofix: autofix, SQL: strings.Join(out, "\n"), RunnerNote: note, Split: split, Apply: apply}
 }
 
 // clone copies the statement so a fix can change it.
@@ -113,7 +119,11 @@ func (f *File) outside() string {
 
 // fixAlone keeps the statement and says where it has to go.
 func (f *File) fixAlone() *scanner.Fix {
-	return &scanner.Fix{Autofix: "review", SQL: f.stmt.Text + ";", RunnerNote: f.outside(), Split: true}
+	x := &scanner.Fix{Autofix: "review", SQL: f.stmt.Text + ";", RunnerNote: f.outside(), Split: true}
+	if !f.explicit && !f.stmt.Block {
+		x.Autofix, x.Apply = "safe", "replace"
+	}
+	return x
 }
 
 func (f *File) fixIndex() *scanner.Fix {
@@ -146,14 +156,18 @@ func (f *File) fixDropIndex(a pgmodel.Action) *scanner.Fix {
 	return nil
 }
 
+var reindexKind = regexp.MustCompile(`(?i)\b(?:table|index|schema|database)\b`)
+
 func (f *File) fixReindex() *scanner.Fix {
-	node := f.clone()
-	s := node.GetReindexStmt()
-	if s.GetKind() == pg.ReindexObjectType_REINDEX_OBJECT_SYSTEM {
+	if f.stmt.Node.GetReindexStmt().GetKind() == pg.ReindexObjectType_REINDEX_OBJECT_SYSTEM {
 		return nil // not supported
 	}
-	s.Params = append(s.Params, &pg.Node{Node: &pg.Node_DefElem{DefElem: &pg.DefElem{Defname: "concurrently"}}})
-	return f.fix("safe", true, f.outside(), node)
+	// REINDEX (CONCURRENTLY) TABLE needs PostgreSQL 14; this works since 12.
+	at := reindexKind.FindStringIndex(f.stmt.Text)
+	if at == nil {
+		return nil
+	}
+	return f.fix("safe", true, f.outside(), f.stmt.Text[:at[1]]+" CONCURRENTLY"+f.stmt.Text[at[1]:])
 }
 
 func (f *File) fixRefresh() *scanner.Fix {
@@ -207,11 +221,29 @@ func (f *File) fixNotValid(a pgmodel.Action) *scanner.Fix {
 			}
 		}
 	}
+	if a.Name = f.freeName(a); a.Name == "" {
+		return nil
+	}
 	k.Conname, k.SkipValidation, k.InitiallyValid = a.Name, true, false
 	return f.fix("safe", true, i18n.T("Run VALIDATE CONSTRAINT in a later migration, so the first lock is released before the scan"),
 		append(steps, f.alter(&pg.AlterTableCmd{Subtype: pg.AlterTableType_AT_AddConstraint, Behavior: pg.DropBehavior_DROP_RESTRICT,
 			Def: &pg.Node{Node: &pg.Node_Constraint{Constraint: k}}}),
 			fmt.Sprintf("ALTER TABLE %s VALIDATE CONSTRAINT %s", f.table(), quote(a.Name)))...)
+}
+
+// freeName returns the name PostgreSQL gives a constraint: with a number if
+// the plain one is taken. It is "" for one that would have to be cut.
+func (f *File) freeName(a pgmodel.Action) string {
+	table := f.cat.Name(f.stmt.Node.GetAlterTableStmt().GetRelation())
+	schema := table[:strings.LastIndexByte(table, '.')+1]
+	name := a.Name
+	for n := 1; a.Constraint.GetConname() == "" && (f.cat.TableNamed(table).Constraints[name] != nil || f.cat.Index(schema+name) != nil || f.cat.TableNamed(schema+name).Known); n++ {
+		name = fmt.Sprint(a.Name, n)
+	}
+	if len(name) > maxName {
+		return ""
+	}
+	return name
 }
 
 // alter wraps one subcommand in an ALTER TABLE on the statement's table.
@@ -257,7 +289,7 @@ func (f *File) fixNotNull(a pgmodel.Action) *scanner.Fix {
 
 // fixUnique builds the index of a UNIQUE constraint first.
 func (f *File) fixUnique(a pgmodel.Action) *scanner.Fix {
-	if a.Constraint.GetDeferrable() || len(a.Columns) == 0 {
+	if a.Name = f.freeName(a); a.Constraint.GetDeferrable() || len(a.Columns) == 0 || a.Name == "" {
 		return nil
 	}
 	var steps []any

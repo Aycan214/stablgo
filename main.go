@@ -75,6 +75,10 @@ func run(args []string) int {
 			args = args[1:]
 		case "rules":
 			return runRules(args[1:])
+		case "fix":
+			return runFix(ctx, args[1:])
+		case "stats":
+			return runStats(ctx, args[1:])
 		case "install":
 			return runInstall()
 		case "version":
@@ -122,8 +126,10 @@ func runCheck(ctx context.Context, args []string) int {
 	requireReason := fs.Bool("require-ignore-reason", false, "Ignore comments only work with a reason")
 	otherComments := fs.Bool("compat-ignore-comments", true, "Also accept the ignore comments of squawk, eugene and pg-migration-lint")
 	baselinePath := fs.String("baseline", "", "Previous stablgo JSON report: known findings are marked and don't fail the gate")
+	statsFile := fs.String("stats-file", "", "Table sizes from `stablgo stats`, so findings on small tables count less and on large ones more")
+	dbURL := fs.String("db-url", "", "Read the table sizes from this database (read-only); better set STABLGO_DB_URL, which stays out of the shell history")
 	htmlPath := fs.String("html", "", "Write a standalone HTML report to this file")
-	outputFormat := fs.String("output-format", "", "Comma-separated report formats: json,sarif,markdown,junit,html")
+	outputFormat := fs.String("output-format", "", "Comma-separated report formats: json,sarif,markdown,junit,html,gitlab (Code Quality),github (annotations, to stdout)")
 	outputFile := fs.String("output-file", "", "File for a single --output-format, or '-' for stdout")
 	outputDir := fs.String("output-dir", reporter.DefaultOutputDir, "Directory for reports when --output-file is not set")
 	badgePath := fs.String("badge", "", "Write an SVG readiness badge (score and verdict) to this file, e.g. for your README")
@@ -165,6 +171,9 @@ func runCheck(ctx context.Context, args []string) int {
 	cfg, err := loadConfig(*configPath)
 	if err != nil {
 		return fail("%v", err)
+	}
+	if cfg != nil && *dbURL != "" {
+		delete(cfg.values, "stats-file") // the command line wins
 	}
 	if err := applyConfig(fs, cfg); err != nil {
 		return fail("%v", err)
@@ -229,6 +238,9 @@ func runCheck(ctx context.Context, args []string) int {
 		}
 	}
 
+	if opts.Stats, err = tableSizes(ctx, *statsFile, *dbURL, cfg); err != nil {
+		return fail("%v", err)
+	}
 	set, err := sources.Load(target)
 	if err != nil {
 		return fail("%v", err)
@@ -382,7 +394,9 @@ Usage:
   stablgo [check] <path> [flags]        check a migrations folder or a .sql file
   stablgo db/migrations --fail-on high  CI gate: exit 1 on high/critical findings
   stablgo db/migrations --base main     check only what this branch changed
+  stablgo fix db/migrations --base main show the safe version of new migrations; --write saves it
   stablgo rules [ID]                    list the rules, or explain one
+  stablgo stats -o stablgo-stats.json   save the table sizes of a database for --stats-file
   stablgo install                       add stablgo to your command line (user PATH)
   stablgo version
 

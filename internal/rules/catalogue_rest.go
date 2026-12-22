@@ -27,7 +27,7 @@ var (
 		"Keep the one that covers more.",
 		"indexes-multicolumn.html", []string{"slow-writes"},
 		ids{"pg-migration-lint": "PGM508", "splinter": "0009"})
-	jsonNotJsonb = define(scanner.CategoryPerf, "json-not-jsonb", scanner.SeverityLow,
+	jsonNotJsonb = define(scanner.CategoryPerf, "json-not-jsonb", scanner.SeverityMedium,
 		"json column instead of jsonb",
 		"json is stored as plain text: it is parsed again on every access, can't be indexed, and has no equality, so SELECT DISTINCT and GROUP BY fail on it.",
 		"Use jsonb. Keep json only if you need the exact text, with its spaces and key order.",

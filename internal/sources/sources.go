@@ -25,6 +25,9 @@ type File struct {
 	// spaces, so positions still match the file.
 	SQL      string
 	Sections []Section
+	// TxUnsure is set when the transaction behavior depends on the tool's
+	// version, and the project doesn't say which one it uses.
+	TxUnsure bool
 	// Skip says why the migration tool will not run the file, "" if it does.
 	Skip string
 }
@@ -73,7 +76,7 @@ func Load(target string) (Set, error) {
 		}
 	}
 	root := resolve(target)
-	exists := onDisk()
+	exists, prisma := onDisk(), once(prismaMode)
 	all := map[string]bool{}
 	for _, p := range paths {
 		all[p] = true
@@ -82,7 +85,7 @@ func Load(target string) (Set, error) {
 	for _, p := range paths {
 		if info.IsDir() {
 			if undoes(p, all) {
-				out.Undo = append(out.Undo, display(p))
+				out.Undo = append(out.Undo, Display(p))
 				continue
 			}
 			if links[p] {
@@ -101,8 +104,8 @@ func Load(target string) (Set, error) {
 		if rel, err := filepath.Rel(target, p); err == nil && rel != "." {
 			abs = filepath.Join(root, rel)
 		}
-		f := File{Path: display(p), Abs: abs, SQL: string(data)}
-		identify(&f, p, exists)
+		f := File{Path: Display(p), Abs: abs, SQL: string(data)}
+		identify(&f, p, exists, prisma)
 		out.Files = append(out.Files, f)
 	}
 	markSkipped(out.Files, exists)
@@ -110,6 +113,34 @@ func Load(target string) (Set, error) {
 		return Set{}, fmt.Errorf("%w under %s", ErrNoFiles, target)
 	}
 	return out, nil
+}
+
+// Edit returns the set with other contents: edits maps absolute paths to the
+// whole new text of a file. A path that is not in the set yet is a new file.
+func (s Set) Edit(edits map[string]string) Set {
+	exists, prisma := onDisk(), once(prismaMode)
+	add := func(abs, shown string) File {
+		f := File{Path: shown, Abs: abs, SQL: edits[abs]}
+		identify(&f, abs, exists, prisma)
+		return f
+	}
+	out := Set{Undo: s.Undo}
+	seen := map[string]bool{}
+	for _, f := range s.Files {
+		if _, edited := edits[f.Abs]; edited {
+			seen[f.Abs] = true
+			f = add(f.Abs, f.Path)
+		}
+		out.Files = append(out.Files, f)
+	}
+	for abs := range edits {
+		if !seen[abs] && !strings.HasSuffix(abs, ".down.sql") {
+			out.Files = append(out.Files, add(abs, Display(abs)))
+		}
+	}
+	slices.SortStableFunc(out.Files, func(a, b File) int { return cmp.Or(runOrder(a.Abs, b.Abs), strings.Compare(a.Abs, b.Abs)) })
+	markSkipped(out.Files, exists)
+	return out
 }
 
 func resolve(p string) string {
@@ -138,6 +169,27 @@ func onDisk() func(parts ...string) bool {
 	}
 }
 
+// once remembers prismaMode's answer, as every migration of a folder asks.
+func once(find func(string) (TxMode, bool)) func(string) (TxMode, bool) {
+	type answer struct {
+		mode  TxMode
+		known bool
+	}
+	seen := map[string]answer{}
+	return func(dir string) (TxMode, bool) {
+		a, ok := seen[dir]
+		if !ok {
+			full, err := filepath.Abs(dir)
+			if err != nil {
+				full = dir
+			}
+			a.mode, a.known = find(full)
+			seen[dir] = a
+		}
+		return a.mode, a.known
+	}
+}
+
 func find(root string) (files []string, links map[string]bool, err error) {
 	var out []string
 	links = map[string]bool{}
@@ -157,7 +209,7 @@ func find(root string) (files []string, links map[string]bool, err error) {
 		}
 		return nil
 	})
-	slices.SortFunc(out, func(a, b string) int { return cmp.Or(natural(a, b), strings.Compare(a, b)) })
+	slices.SortFunc(out, func(a, b string) int { return cmp.Or(runOrder(a, b), strings.Compare(a, b)) })
 	return out, links, err
 }
 
@@ -179,7 +231,9 @@ func insideRoot(root, p string) error {
 	return nil
 }
 
-func display(p string) string {
+// Display writes a path the way reports do: relative to the working directory
+// when it is inside.
+func Display(p string) string {
 	if wd, err := os.Getwd(); err == nil {
 		if abs, err := filepath.Abs(p); err == nil {
 			if rel, err := filepath.Rel(wd, abs); err == nil && filepath.IsLocal(rel) {

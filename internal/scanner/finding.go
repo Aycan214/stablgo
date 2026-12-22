@@ -56,6 +56,16 @@ type Finding struct {
 	CheckSQL    string            `json:"check_sql,omitempty"`
 	Hazards     []string          `json:"hazards,omitempty"`
 	Equivalents map[string]string `json:"equivalents,omitempty"`
+	// Table holds the numbers of the table, when there are any.
+	Table *Table `json:"table,omitempty"`
+}
+
+// Table is how big and busy a table is in production.
+type Table struct {
+	Size            string  `json:"size"` // small, medium, large or huge
+	Rows            int64   `json:"rows,omitempty"`
+	Bytes           int64   `json:"bytes,omitempty"`
+	WritesPerSecond float64 `json:"writes_per_second,omitempty"`
 }
 
 // Fix is SQL that does the same thing safely.
@@ -68,6 +78,9 @@ type Fix struct {
 	RunnerNote string `json:"runner_note,omitempty"`
 	// Split means the steps belong in separate migrations.
 	Split bool `json:"split"`
+	// Apply says how stablgo fix puts it into the file: "replace" the
+	// statement, "before" it, or "" if that takes a person.
+	Apply string `json:"apply,omitempty"`
 }
 
 // Confidence is how certain a finding is.

@@ -167,10 +167,30 @@ func ConstraintName(table string, cols []string, k *pg.Constraint) string {
 	}
 	suffix := map[pg.ConstrType]string{pg.ConstrType_CONSTR_FOREIGN: "fkey", pg.ConstrType_CONSTR_UNIQUE: "key", pg.ConstrType_CONSTR_PRIMARY: "pkey", pg.ConstrType_CONSTR_CHECK: "check", pg.ConstrType_CONSTR_EXCLUSION: "excl"}[k.GetContype()]
 	parts := []string{table[strings.LastIndexByte(table, '.')+1:]}
-	if k.GetContype() != pg.ConstrType_CONSTR_PRIMARY {
-		parts = append(parts, cols...)
+	switch k.GetContype() {
+	case pg.ConstrType_CONSTR_PRIMARY:
+	case pg.ConstrType_CONSTR_CHECK:
+		// Named after the column if the condition is about exactly one.
+		if used := columnsIn(k.GetRawExpr()); len(used) == 1 {
+			parts = append(parts, used[0])
+		}
+	default:
+		parts = append(append(parts, cols...), Strings(k.GetIncluding())...)
 	}
 	return strings.Join(append(parts, suffix), "_")
+}
+
+// columnsIn lists the columns an expression uses, each one once.
+func columnsIn(expr *pg.Node) []string {
+	var out []string
+	sqlparse.Walk(expr, func(m proto.Message) {
+		if ref, ok := m.(*pg.ColumnRef); ok {
+			if names := Strings(ref.GetFields()); len(names) > 0 && !slices.Contains(out, names[len(names)-1]) {
+				out = append(out, names[len(names)-1])
+			}
+		}
+	})
+	return out
 }
 
 // ConstraintColumns returns the columns a constraint is on; column is set for

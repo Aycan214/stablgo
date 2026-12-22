@@ -151,6 +151,9 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 	mode, _ := f.src.ModeAt(f.stmt.Start)
 	if in, certain := f.transaction(); in {
 		if !f.explicit && mode == sources.TxSingleSend {
+			if f.src.TxUnsure {
+				a.Unsure = i18n.T("Prisma 7.4 and later run every statement on its own, and this project doesn't say which version it uses")
+			}
 			f.report(concurrentInMultiStatement, a, i18n.Tf("%s runs this file's %d statements together", sources.ToolName(f.src.Tool), len(f.parsed.Statements)),
 				func(x *scanner.Finding) { x.Fix = f.fixAlone() })
 		} else {
@@ -166,7 +169,9 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 	}
 	if f.statementTimeout.on() {
 		f.report(concurrentStatementTimeout, a, i18n.T("statement_timeout is set earlier in this file"), func(x *scanner.Finding) {
-			x.Fix = f.fix("safe", false, "", "SET statement_timeout = 0")
+			if x.Fix = f.fix("safe", false, "", "SET statement_timeout = 0"); x.Fix != nil {
+				x.Fix.Apply = "before"
+			}
 		})
 	}
 	if a.Op == "repack-concurrently" {
@@ -256,7 +261,9 @@ func (f *File) checkLockTimeout() {
 				set = "SET LOCAL lock_timeout = '2s'"
 			}
 			f.report(missingLockTimeout, pgmodel.Action{Effects: []pgmodel.Effect{e}}, i18n.Tf("%s on %s", e.Lock, e.Object), func(x *scanner.Finding) {
-				x.Fix = f.fix("safe", false, "", set)
+				if x.Fix = f.fix("safe", false, "", set); x.Fix != nil && !f.stmt.Block {
+					x.Fix.Apply = "before"
+				}
 			})
 			return
 		}

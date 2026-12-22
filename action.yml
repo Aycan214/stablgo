@@ -33,6 +33,9 @@ inputs:
   upload-sarif:
     description: 'Send the findings to GitHub code scanning so they show on the changed lines. Needs `security-events: write`.'
     default: "true"
+  annotations:
+    description: 'Show the findings on the changed lines of the pull request: true, false, or auto (only in private repositories, where code scanning may not be available).'
+    default: auto
   token:
     description: 'Token for the pull request comment and the release download.'
     default: ${{ github.token }}
@@ -77,6 +80,7 @@ runs:
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_SARIF: ${{ inputs.upload-sarif }}
+        INPUT_ANNOTATIONS: ${{ inputs.annotations }}
       run: bash "$GITHUB_ACTION_PATH/action/scan.sh"
 
     - name: Comment on the pull request

@@ -57,9 +57,20 @@ func TestTools(t *testing.T) {
 func TestDownSections(t *testing.T) {
 	src := "-- +goose Up\nCREATE TABLE a (x int);\n-- +goose Down\nDROP TABLE a;\n-- +goose Up\nSELECT 1;\n"
 	f := File{SQL: src}
-	identify(&f, "1.sql", onDisk())
+	identify(&f, "1.sql", onDisk(), func(string) (TxMode, bool) { return TxSingleSend, true })
 	if len(f.SQL) != len(src) || strings.Contains(f.SQL, "DROP") || !strings.Contains(f.SQL, "CREATE TABLE a") || strings.Index(f.SQL, "SELECT 1") != strings.Index(src, "SELECT 1") {
 		t.Errorf("%q", f.SQL)
+	}
+}
+
+func TestFlywayOrder(t *testing.T) {
+	want := []string{"V1__a.sql", "V1.1__b.sql", "V1_2__c.sql", "V2__d.sql", "V2.1__e.sql", "V10__f.sql", "R__views.sql"}
+	for i, a := range want {
+		for j, b := range want {
+			if got := runOrder(filepath.Join("db", a), filepath.Join("db", b)); (got < 0) != (i < j) || (got > 0) != (i > j) {
+				t.Errorf("%s and %s: %d", a, b, got)
+			}
+		}
 	}
 }
 

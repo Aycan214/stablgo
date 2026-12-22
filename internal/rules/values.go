@@ -73,10 +73,12 @@ func (f *File) checkRename(table, dropped string, col *catalog.Column) bool {
 	if match == "" {
 		return false
 	}
-	f.about(renameAsDropAdd, table, dropped, i18n.Tf("%s is dropped and %s is added; the values are not copied", table+"."+dropped, match), func(x *scanner.Finding) {
+	f.about(renameAsDropAdd, table, dropped, i18n.Tf("%s is dropped and %s is added; the values are not copied", table+"."+dropped, match)+f.lost(table, dropped), func(x *scanner.Finding) {
 		x.Confidence = confidence
-		x.Fix = f.fix("review", false, i18n.T("Use this instead of the DROP and the ADD"),
-			fmt.Sprintf("ALTER TABLE %s RENAME COLUMN %s TO %s", f.table(), quote(dropped), quote(match)))
+		if x.Fix = f.fix("review", false, i18n.T("Use this instead of the DROP and the ADD"),
+			fmt.Sprintf("ALTER TABLE %s RENAME COLUMN %s TO %s", f.table(), quote(dropped), quote(match))); x.Fix != nil {
+			x.Fix.Apply = "" // the ADD has to go as well
+		}
 	})
 	return true
 }

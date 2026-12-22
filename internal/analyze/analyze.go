@@ -2,6 +2,7 @@
 package analyze
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"github.com/Aycan214/stablgo/internal/secrets"
 	"github.com/Aycan214/stablgo/internal/sources"
 	"github.com/Aycan214/stablgo/internal/sqlparse"
+	"github.com/Aycan214/stablgo/internal/stats"
 )
 
 // PostgreSQL versions a project can target.
@@ -44,6 +46,9 @@ type Options struct {
 	// Edited holds the changed files that already exist on the base branch.
 	Edited map[string]bool
 	Ignore ignore.Options
+	// Stats knows how big the tables are; nil if nobody said.
+	Stats *stats.Stats
+	Now   time.Time // for the age of the statistics; zero means now
 }
 
 // Selection is the result of --only and --skip.
@@ -111,6 +116,9 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 		Target: opts.Target, StartedAt: time.Now(), Postgres: opts.Postgres, Rules: Rules(),
 		Base: opts.Base, Coverage: scanner.Coverage{Unanalyzable: []scanner.Unanalyzable{}, Undo: set.Undo},
 	}
+	if s := opts.Stats; s != nil {
+		describeStats(rep, s, cmp.Or(opts.Now, time.Now()))
+	}
 	versionKnown := rep.Postgres.TargetVersion != ""
 	if rep.Postgres.TargetVersion == "" {
 		rep.Postgres.TargetVersion, rep.Postgres.Source = strconv.Itoa(DefaultPostgres), "default"
@@ -123,6 +131,7 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 	}
 
 	cat := catalog.New()
+	rep.Schema = cat
 	changedPaths := map[string]bool{}
 	for _, f := range set.Files {
 		if opts.Base != "" && opts.Changed[f.Abs] {
@@ -177,6 +186,7 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 			rep.Findings = append(rep.Findings, f)
 		}
 		checker := rules.NewFile(file, parsed, cat, version, versionKnown, thisDeploy)
+		checker.SetStats(opts.Stats)
 		for _, f := range names.Check(file) {
 			keep(f)
 		}
@@ -222,6 +232,26 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 	rep.Finish()
 	rep.FinishedAt = time.Now()
 	return rep, nil
+}
+
+// describeStats notes where the sizes come from and what is odd about them.
+func describeStats(rep *scanner.Report, s *stats.Stats, now time.Time) {
+	rep.Stats = &scanner.Stats{Source: cmp.Or(s.Source, "config"), CapturedAt: s.CapturedAt, Tables: len(s.Tables)}
+	if major := s.ServerVersion / 10000; rep.Postgres.TargetVersion == "" && major >= MinPostgres && major <= MaxPostgres {
+		rep.Postgres.TargetVersion, rep.Postgres.Source = strconv.Itoa(major), s.Source
+	}
+	if s.CapturedAt.IsZero() {
+		return // only sizes written by hand
+	}
+	if days := int(now.Sub(s.CapturedAt).Hours() / 24); now.Sub(s.CapturedAt) > stats.StaleAfter {
+		rep.Notes = append(rep.Notes, i18n.Tf("The table sizes are %d days old; run stablgo stats again", days))
+	}
+	if s.LooksLikeDevelopment() {
+		rep.Notes = append(rep.Notes, i18n.T("Not a single table in the statistics has 10,000 rows. This looks like a development database, so small tables don't make findings less serious"))
+	}
+	if n := len(s.InvalidIndexes); n > 0 {
+		rep.Notes = append(rep.Notes, i18n.Tf("The database has %d invalid index(es) from a concurrent build that failed; drop them: %s", n, strings.Join(s.InvalidIndexes[:min(n, 5)], ", ")))
+	}
 }
 
 // unanalyzable records a statement the parser rejected.

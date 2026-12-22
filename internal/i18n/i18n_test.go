@@ -28,7 +28,7 @@ var (
 // looks up through a variable.
 func uiTexts(t *testing.T) []string {
 	t.Helper()
-	out := []string{reporter.Disclaimer, "default", "entered by hand", "password",
+	out := []string{reporter.Disclaimer, "default", "entered by hand", "password", "small", "large", "huge",
 		"stablgo could not see the whole picture here (for example the table's size). Check it by hand first; don't hand it to an agent to fix blindly.",
 		"No issues found.", "No issues found in what was checked."}
 	for _, s := range scanner.AllSeverities {

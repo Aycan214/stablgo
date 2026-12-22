@@ -135,7 +135,7 @@ var (
 		"Use DETACH PARTITION … CONCURRENTLY, outside a transaction. It doesn't work when there is a default partition.",
 		"sql-altertable.html#SQL-ALTERTABLE-DETACH-PARTITION", []string{"blocks-reads", "blocks-writes"},
 		ids{"squawk": "require-concurrent-partition-detach", "pg-migration-lint": "PGM004"})
-	refreshMatview = lock("refresh-matview-not-concurrent", scanner.SeverityMedium,
+	refreshMatview = lock("refresh-matview-not-concurrent", scanner.SeverityHigh,
 		"Materialized view is refreshed without CONCURRENTLY",
 		"REFRESH MATERIALIZED VIEW takes an ACCESS EXCLUSIVE lock, so nobody can read the view until the new contents are ready.",
 		"Use REFRESH MATERIALIZED VIEW CONCURRENTLY. The view needs a unique index on plain columns that covers all rows.",

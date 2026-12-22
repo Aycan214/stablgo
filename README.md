@@ -22,7 +22,8 @@ never leave your machine.
 stablgo db/migrations --fail-on high         # CI gate: exit 1 on high findings
 stablgo db/migrations --base origin/main     # only what this branch changed
 stablgo db/migrations --min-coverage 100     # every statement must be analyzed
-stablgo db/migrations --html report.html     # also json, sarif, markdown, junit
+stablgo db/migrations --html report.html     # also json, sarif, markdown, junit, gitlab, github
+stablgo fix db/migrations --base origin/main # show the safe version; --write saves it
 stablgo db/migrations --lang tr              # Turkish report
 stablgo rules                                # list the rules
 ```
@@ -67,6 +68,43 @@ doesn't cause the same finding again. The lock table itself is data with a
 source for each row, `internal/pgmodel/locks.json`, and a test compares it with
 real servers.
 
+## Let it write the fix
+
+`stablgo fix` rewrites the migrations that are new on your branch. A step that
+needs a file of its own gets one, named and marked the way your tool expects:
+
+```
+0042_orders.sql                       ADD CONSTRAINT … NOT VALID
+0043_orders_index.sql      (new)      CREATE INDEX CONCURRENTLY …
+0044_orders_validate.sql   (new)      VALIDATE CONSTRAINT …
+```
+
+- It never touches a migration that is on the base branch, because tools refuse
+  files that change after they ran.
+- Every change is analyzed again. If it doesn't remove the finding, brings a new
+  one or leads to a different schema, it is dropped and you are told why.
+- It writes files for goose, dbmate, sql-migrate, golang-migrate, Flyway, Prisma,
+  Supabase and numbered `.sql` files. Drizzle, Atlas and Liquibase keep records
+  of their own; there it changes only what fits into the existing file.
+
+## Table sizes
+
+An index on 500 rows is no problem, on 50 million it is an outage. Give stablgo
+the sizes and it says which one you have:
+
+```sh
+stablgo stats --sql | psql -At "$DATABASE_URL" > stablgo-stats.json
+stablgo db/migrations --stats-file stablgo-stats.json
+```
+
+Or let it connect itself: set `STABLGO_DB_URL` (or use `--db-url`). It opens one
+read-only transaction and reads planner statistics, never the rows of a table.
+`stablgo stats --sample 60s` measures the traffic as well.
+
+Use the production database. If not one table has 10,000 rows, stablgo takes the
+numbers for a development database and doesn't call anything harmless because of
+them. Without a database, write the sizes into the config.
+
 ## Accepting a finding
 
 ```sql
@@ -93,6 +131,10 @@ pg-version: 16
 fail-on: high
 skip: [design.identifier-needs-quoting]
 enable: [design.prefer-text]   # opt-in rules
+stats-file: stablgo-stats.json
+tables:                        # small, medium, large or huge
+  settings: small
+  app.events: huge
 ignore:
   - rule: process.unanalyzable-statement
     url: "db/migrations/0042_*.sql"
@@ -106,6 +148,9 @@ ignore:
   is checked like the command itself. Other blocks are marked for a check by
   hand.
 - Folders named `testdata`, `node_modules` and `vendor` are left out.
+- Prisma runs a migration's statements together up to 7.3 and one by one since
+  7.4. stablgo reads the version from `node_modules`, the lock file or
+  `package.json`.
 - SQL is read with the PostgreSQL 17 grammar. Syntax that only exists in 18 or
   19 is reported as not analyzed.
 - The compiled parser is cached in your user cache folder. Set

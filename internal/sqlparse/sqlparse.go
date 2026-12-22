@@ -29,12 +29,31 @@ type Statement struct {
 	Node *pg.Node
 	// Repack is set instead of Node for REPACK, which the grammar lacks.
 	Repack *Repack
+	// Block is set for the single command of a DO block; Text and Node are the
+	// command's.
+	Block bool
 	// Meta is a command for psql itself, such as `\connect`. It is not SQL.
 	Meta string
 	// Err says why the statement could not be analyzed; ErrLine is the line
 	// PostgreSQL pointed at.
 	Err     error
 	ErrLine int
+}
+
+// End returns the offset after the statement and its semicolon in src, the
+// text it was parsed from.
+func (s Statement) End(src string) int {
+	end := s.Start + len(s.Text)
+	for i := end; i < len(src); i++ {
+		switch src[i] {
+		case ';':
+			return i + 1
+		case ' ', '\t', '\r', '\n':
+		default:
+			return end
+		}
+	}
+	return end
 }
 
 // File is a parsed migration file.

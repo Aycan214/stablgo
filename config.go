@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Aycan214/stablgo/internal/scanner"
+	"github.com/Aycan214/stablgo/internal/stats"
 )
 
 // defaultConfigFiles are read from the working directory when --config is not
@@ -23,10 +24,11 @@ type fileConfig struct {
 	values map[string]string   // scalar settings by key
 	lists  map[string][]string // only, skip
 	ignore []scanner.Suppression
+	tables map[string]stats.Size // sizes written by hand
 }
 
 var (
-	configScalars = map[string]bool{"migrations": true, "pg-version": true, "base": true, "fail-on": true, "min-severity": true, "min-coverage": true, "lang": true, "require-ignore-reason": true, "compat-ignore-comments": true}
+	configScalars = map[string]bool{"migrations": true, "pg-version": true, "base": true, "fail-on": true, "min-severity": true, "min-coverage": true, "lang": true, "require-ignore-reason": true, "compat-ignore-comments": true, "stats-file": true}
 	configLists   = map[string]bool{"only": true, "skip": true, "enable": true}
 	ignoreKeys    = map[string]bool{"rule": true, "url": true, "reason": true, "until": true}
 )
@@ -120,6 +122,11 @@ func parseConfig(data []byte) (*fileConfig, error) {
 				} else {
 					block = key
 				}
+			case key == "tables":
+				if value != "" {
+					return nil, fmt.Errorf("line %d: tables takes one `table: size` per line below it", n)
+				}
+				block, cfg.tables = key, map[string]stats.Size{}
 			case key == "ignore":
 				if value != "" && value != "[]" {
 					return nil, fmt.Errorf("line %d: ignore takes a list of entries (- rule: …)", n)
@@ -137,6 +144,16 @@ func parseConfig(data []byte) (*fileConfig, error) {
 				return nil, fmt.Errorf("line %d: expected a list item (- value) under %s", n, block)
 			}
 			cfg.lists[block] = append(cfg.lists[block], unquote(strings.TrimSpace(strings.TrimPrefix(text, "-"))))
+		case block == "tables":
+			name, value, ok := splitKey(text)
+			if !ok {
+				return nil, fmt.Errorf("line %d: expected `table: size`", n)
+			}
+			size, err := stats.ParseSize(unquote(value))
+			if err != nil {
+				return nil, fmt.Errorf("line %d: %w", n, err)
+			}
+			cfg.tables[name] = size
 		case block == "ignore":
 			if strings.HasPrefix(text, "- ") || text == "-" {
 				if err := flush(); err != nil {
