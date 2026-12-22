@@ -2,9 +2,8 @@
 # Runs the comparison again. Needs Docker, git, Go and Python.
 #
 #   benchmarks/run.sh labelled             the 69 labelled migrations, all 13 tools
-#   benchmarks/run.sh measured [first|second|third] [TOOL...]
+#   benchmarks/run.sh measured [first|second|third|fourth] [TOOL...]
 #                                          PostgreSQL 17 says which migrations are dangerous
-#   benchmarks/run.sh projects [TOOL...]   the SQL migrations of seven projects
 #   benchmarks/run.sh code                 TypeScript and JavaScript: stablgo and pgfence
 #   benchmarks/run.sh speed                595 migrations, five times
 #
@@ -77,17 +76,8 @@ fetch() {
   wait
 }
 names() { awk -v set="$1" '$1 == set { print $3 }' projects.txt; }
-projects() {
-  fetch
-  for t in "${@:-stablgo}"; do
-    for p in $(names known); do
-      box "$t" -v "$work/real:/real:ro" -v "$work/projects:/out" "$(image "$t")" /kit/projects.sh "$t" "$p"
-    done
-  done
-  python score_projects.py "$work/projects"
-}
 measured() {
-  local set=${1:-third}; shift || true
+  local set=${1:-fourth}; shift || true
   fetch "$set"
   docker build -q --platform linux/amd64 -t stablgo-bench-truth - < docker/truth.Dockerfile >/dev/null
   sh measured/truth.sh "$work" $(names "$set")
@@ -119,6 +109,6 @@ LIST
 
 what=${1:-}; shift || true
 case "$what" in
-  labelled|measured|projects|code|speed) build; "$what" "$@" ;;
-  *) sed -n '2,12p' run.sh; exit 2 ;;
+  labelled|measured|code|speed) build; "$what" "$@" ;;
+  *) sed -n '2,10p' run.sh; exit 2 ;;
 esac

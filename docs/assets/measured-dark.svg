@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="482" viewBox="0 0 760 482" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Dangerous or safe? 2,791 real migrations</title>
+<desc id="d">stablgo: 0.976; migration-guard: 0.971; pg-lockguard: 0.914; pg-migration-lint: 0.887; safemigrate-lint: 0.861; pgfence: 0.816; migrate-safe: 0.757; Eugene: 0.742; pgrubic: 0.694; LockLint: 0.693; Squawk: 0.616; migrationpilot: 0.594; postgres-migration-safety-lint: 0.592</desc>
+<rect width="760" height="482" rx="10" fill="#191919"/>
+<text x="24.0" y="40.0" font-size="21" font-weight="700" fill="#efefef" text-anchor="start">Dangerous or safe? 2,791 real migrations</text>
+<text x="24.0" y="64.0" font-size="13.5" font-weight="400" fill="#a3a3a3" text-anchor="start">F1 against what PostgreSQL 17 did with them: 1.00 means every danger caught and no false alarm.</text>
+<line x1="236" y1="86" x2="236" y2="456" stroke="#333333"/>
+<text x="224.0" y="104.5" font-size="13" font-weight="700" fill="#efefef" text-anchor="end">stablgo</text>
+<path d="M236.0,92.0 h433.2 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-433.2 z" fill="#338ced"/>
+<text x="680.2" y="104.5" font-size="12.5" font-weight="700" fill="#efefef" text-anchor="start">0.976</text>
+<text x="224.0" y="132.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">migration-guard</text>
+<path d="M236.0,120.0 h431.0 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-431.0 z" fill="#7d858e"/>
+<text x="678.0" y="132.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.971</text>
+<text x="224.0" y="160.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">pg-lockguard</text>
+<path d="M236.0,148.0 h405.5 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-405.5 z" fill="#7d858e"/>
+<text x="652.5" y="160.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.914</text>
+<text x="224.0" y="188.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">pg-migration-lint</text>
+<path d="M236.0,176.0 h393.4 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-393.4 z" fill="#7d858e"/>
+<text x="640.4" y="188.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.887</text>
+<text x="224.0" y="216.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">safemigrate-lint</text>
+<path d="M236.0,204.0 h381.7 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-381.7 z" fill="#7d858e"/>
+<text x="628.7" y="216.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.861</text>
+<text x="224.0" y="244.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">pgfence</text>
+<path d="M236.0,232.0 h361.6 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-361.6 z" fill="#7d858e"/>
+<text x="608.6" y="244.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.816</text>
+<text x="224.0" y="272.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">migrate-safe</text>
+<path d="M236.0,260.0 h335.1 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-335.1 z" fill="#7d858e"/>
+<text x="582.1" y="272.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.757</text>
+<text x="224.0" y="300.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">Eugene</text>
+<path d="M236.0,288.0 h328.4 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-328.4 z" fill="#7d858e"/>
+<text x="575.4" y="300.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.742</text>
+<text x="224.0" y="328.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">pgrubic</text>
+<path d="M236.0,316.0 h306.9 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-306.9 z" fill="#7d858e"/>
+<text x="553.9" y="328.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.694</text>
+<text x="224.0" y="356.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">LockLint</text>
+<path d="M236.0,344.0 h306.5 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-306.5 z" fill="#7d858e"/>
+<text x="553.5" y="356.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.693</text>
+<text x="224.0" y="384.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">Squawk</text>
+<path d="M236.0,372.0 h272.0 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-272.0 z" fill="#7d858e"/>
+<text x="519.0" y="384.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.616</text>
+<text x="224.0" y="412.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">migrationpilot</text>
+<path d="M236.0,400.0 h262.1 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-262.1 z" fill="#7d858e"/>
+<text x="509.1" y="412.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.594</text>
+<text x="224.0" y="440.5" font-size="13" font-weight="400" fill="#efefef" text-anchor="end">postgres-migration-safety-lint</text>
+<path d="M236.0,428.0 h261.2 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-261.2 z" fill="#7d858e"/>
+<text x="508.2" y="440.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">0.592</text>
+</svg>

@@ -2,12 +2,80 @@
 
 **How well does a migration checker tell a dangerous migration from a safe one?**
 stablgo and 12 other free tools got the same files on the same machine, each at a
-fixed version, with PostgreSQL 17 as the target.
+fixed version, with PostgreSQL 17 as the target: 2,791 real migrations that a server
+judged, and 62 small ones that other people's documents judge.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/scorecard-dark.svg">
   <img alt="stablgo against 12 other migration checkers; every number is in the tables below" src="../docs/assets/scorecard-light.svg" width="760">
 </picture>
+
+## Real migrations, judged by PostgreSQL
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/assets/measured-dark.svg">
+  <img alt="F1 on 2,791 real migrations: stablgo 0.976, migration-guard 0.971, pg-lockguard 0.914, pg-migration-lint 0.887, safemigrate-lint 0.861, pgfence 0.816, migrate-safe 0.757, Eugene 0.742, pgrubic 0.694, LockLint 0.693, Squawk 0.616, migrationpilot 0.594, postgres-migration-safety-lint 0.592" src="../docs/assets/measured-light.svg" width="760">
+</picture>
+
+**A real server says which migrations are dangerous, not we.** PostgreSQL 17 ran every
+migration of 13 open-source projects, one after the other, and we asked it after each
+statement: which locks do you hold, which tables did you read from start to end, which
+did you write anew, which indexes did you build, which names are gone? A file is
+dangerous when it stops writes while it does work that grows with the table, when it
+takes away a name that the running application uses, or when it changes all rows. The
+rules are in [`measured/truth.py`](measured/truth.py).
+
+The projects were chosen, and stablgo was frozen, before any tool ran on them. This is
+the first try, 2,791 files:
+
+| Tool | Version | Dangerous, caught (599) | Safe, no alarm (1,609) | F1 |
+|---|---|---:|---:|---:|
+| **stablgo** | first try, `e865563` | **599** | 1,579 (98.1 %) | **0.976** |
+| migration-guard | `a39ab3d` | 585 | 1,588 (98.7 %) | 0.971 |
+| pg-lockguard | 1.0.0 | 540 | 1,566 (97.3 %) | 0.914 |
+| pg-migration-lint | 3.0.0 | 588 | 1,470 (91.4 %) | 0.887 |
+| safemigrate-lint | 1.4.0 | 588 | 1,430 (88.9 %) | 0.861 |
+| pgfence | 0.9.0 | 563 | 1,391 (86.5 %) | 0.816 |
+| migrate-safe | `88abaec` | 538 | 1,324 (82.3 %) | 0.757 |
+| Eugene | 0.8.5 | 554 | 1,269 (78.9 %) | 0.742 |
+| pgrubic | 4.2.0 | 585 | 1,108 (68.9 %) | 0.694 |
+| LockLint | 1.0.2 | 482 | 1,298 (80.7 %) | 0.693 |
+| Squawk | 2.75.0 | 574 | 919 (57.1 %) | 0.616 |
+| migrationpilot | 1.6.4 | 595 | 798 (49.6 %) | 0.594 |
+| postgres-migration-safety-lint | `55e1351` | 575 | 840 (52.2 %) | 0.592 |
+
+- **Left out: 583 files** where the answer depends on the data or on whom you ask,
+  such as `UPDATE … WHERE`, DO blocks and whatever is dropped, and files that failed
+  here. A project is out when more than a tenth of its files fail on an empty database.
+- **20 of stablgo's 30 false alarms** are `DROP … CASCADE`, UNIQUE on a table that may
+  hold duplicates, and row level security without a policy. The server ran them
+  without trouble on its empty tables, so they count against us.
+- **LockLint** refuses a folder that has a file above 100 KiB in it, so it gave nothing
+  for 2 of the 13 projects. On the other 11 its F1 is 0.750.
+
+### The three rounds before
+
+The fourth round is the first one that stablgo won. Each round found mistakes, we fixed
+them, and the next round used projects that we had not looked at:
+
+| Round | Projects | Files | stablgo, first try | Best other tool | What it taught us |
+|---|---:|---:|---:|---:|---|
+| 1 | 9 | 3,202 | 0.969, 98.6 % caught | **migration-guard 0.972**, 97.8 % | type changes that rebuild a partial index or check every row; indexes on partitions |
+| 2 | 10 | 3,646 | 0.933, 100 % caught | **migration-guard 0.970**, 96.2 % | `COMMIT` is a normal way out of Drizzle's transaction; `json` in a new table is a note |
+| 3 | 11 | 2,105 | 0.926, 100 % caught | **migration-guard 0.962**, 95.0 % | a project can have a runner of its own, and its history shows that |
+| 4 | 13 | 2,791 | **0.976**, 100 % caught | migration-guard 0.971, 97.7 % | |
+
+- **In every round after the first, stablgo caught all dangerous files.** What it lost
+  were false alarms.
+- **The rules for the labels changed once,** after round 2: files that PostgreSQL would
+  refuse the way the project's tool sends them, and new `json` columns, are left out
+  since then. The table shows rounds 1 and 2 by the rules of that time. By today's rules
+  they are 0.974 against 0.971 and 0.960 against 0.971. In round 4 the change left out
+  3 files.
+- **In round 3 we first believed that stablgo had 0.998.** We had assumed that one
+  project runs its files with Drizzle's own migrator. It has a runner of its own, which
+  made 94 of stablgo's alarms wrong. Since then we read how a project runs its
+  migrations before we measure.
 
 ## Labelled migrations
 
@@ -78,67 +146,39 @@ stablgo also reads the 233 migrations of Medusa (MikroORM, 99.5 % of 1,743), whe
 pgfence stops with an error. n8n has a migration language of its own, and stablgo
 understands only a small part of it.
 
-## Real SQL migrations
-
-2,520 migrations of Cal.com, Langfuse, Documenso, Coder, Mattermost, LobeChat and
-Supabase. stablgo read all 11,819 commands.
-
-| Tool | Alarms per 100 files | Commands not read | Stopped in |
-|---|---:|---:|---|
-| pg-migration-lint ¹ | 52 | 0 | |
-| pg-lockguard | 85 | 0 | |
-| migration-guard | 94 | 0 | |
-| migrate-safe | 113 | 0 | |
-| **stablgo** | **120** | **0** | |
-| safemigrate-lint | 156 | 0 | |
-| LockLint | 223 | 0 | |
-| postgres-migration-safety-lint | 227 | 56 | |
-| Eugene | 228 | 0 | |
-| pgrubic | 277 | 0 | Langfuse, Supabase |
-| pgfence | 285 | 0 | |
-| migrationpilot | 321 | 0 | |
-| Squawk | 359 | 0 | |
-
-¹ 1,550 of the files; it reads the whole history again for each one.
-
-**Nobody labelled these files, so a low number is not a good grade.** A tool can be
-quiet because it is precise or because it misses things. What we checked: in 219
-files at least four of Squawk, pgfence, LockLint, migrationpilot, Eugene and
-migration-guard warn and stablgo doesn't. In 170 of them the table is created in
-the same file, so nobody can be waiting for it. We read some of the other 49, not
-all.
-
 ## Speed
 
 Cal.com's 595 migrations, two CPU cores, median of five runs:
 
-| Squawk | LockLint | **stablgo** | pgfence |
+| Squawk | **stablgo** | LockLint | pgfence |
 |---:|---:|---:|---:|
-| 0.07 s | 0.47 s | **0.84 s** | 0.97 s |
+| 0.08 s | **0.50 s** | 0.58 s | 1.20 s |
 
-The first run on a new machine takes stablgo 1.3 s, because it compiles the
+The first run on a new machine takes stablgo 1.6 s, because it compiles the
 PostgreSQL parser once and keeps it in your cache folder.
 
 ## Where the other tools are better
 
-- **Squawk** is more than ten times as fast, and it formats SQL as well. So does
-  pgrubic.
-- **LockLint** gives more of the dangerous cases its highest severity (31 of 36,
-  stablgo 30 in the first run) and takes rules of your own as plugins.
+- **migration-guard** gave fewer false alarms than stablgo in all four rounds: 21 on the
+  1,609 safe files of the last one, stablgo 30. It misses more.
+- **Squawk** is about six times as fast, and it formats SQL as well. So does pgrubic.
+- **LockLint** takes rules of your own as code. stablgo's own rules are a pattern and a
+  message.
 - **migrate-safe** can measure a migration on a copy of your database while traffic
   runs against it. stablgo's `--trace` uses an empty database, so it shows the
   locks but not how long they last.
-- **pgfence** has a policy for `application_name` and
-  `idle_in_transaction_session_timeout`.
 
 Not compared: Atlas, whose migration checks need a paid plan, and strong_migrations
 and django-migration-linter, which read Rails and Django code instead of SQL.
 
 ## Limits
 
-- We chose the cases and wrote stablgo. The labels are other people's, but which
-  operations are in the test was our choice.
-- 62 is a small number. With more cases the order in the middle can change.
+- We wrote stablgo, and we chose the projects, the cases and what counts as dangerous.
+- On real migrations the two best tools are close: 14 missed files or 9 false alarms
+  decide between them.
+- The server ran the files on empty tables. It shows which work grows with the table,
+  not how long it takes in yours.
+- 62 labelled migrations are few. With more cases the order in the middle can change.
 - The tools' own modes that connect to a database were not tried.
 - Measured on 22 December 2026 on one Windows 11 computer, in Docker containers
   without network.
@@ -148,8 +188,9 @@ and django-migration-linter, which read Rails and Django code instead of SQL.
 Docker, git, Go and Python are enough:
 
 ```bash
-benchmarks/run.sh labelled                  # all 13 tools
-benchmarks/run.sh projects stablgo squawk   # real SQL migrations, the tools you name
+benchmarks/run.sh measured fourth           # real migrations, all 13 tools; about an hour
+benchmarks/run.sh measured third stablgo    # another round, the tools you name
+benchmarks/run.sh labelled                  # the labelled ones, all 13 tools
 benchmarks/run.sh code                      # TypeScript and JavaScript
 benchmarks/run.sh speed
 python benchmarks/charts.py                 # draws the pictures from results.json

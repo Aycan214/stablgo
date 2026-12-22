@@ -4,35 +4,113 @@
     "title": "stablgo against 12 other migration checkers",
     "subtitle": "Same machine, same files, PostgreSQL 17 as the target, December 2026.",
     "tiles": [
-      {"label": "Accuracy (F1)", "sub": "62 migrations labelled from public documentation, first run", "value": "0.97",
-       "others": "pgfence, pg-migration-lint: 0.88 · Squawk: 0.76", "badge": "best of 13", "better": true},
-      {"label": "Dangerous migrations caught", "sub": "36 in the same test, first run", "value": "34 / 36",
-       "others": "pgfence, LockLint: 33 · Squawk: 27", "badge": "best of 13", "better": true},
-      {"label": "False alarms on safe migrations", "sub": "26 in the same test", "value": "0",
-       "others": "pg-migration-lint: 1 · pgfence: 6 · Squawk: 8", "badge": "the only 0", "better": true},
-      {"label": "Migrations written in TypeScript", "sub": "commands analyzed in five open-source projects", "value": "≥ 92%",
-       "others": "pgfence: 3–95%", "badge": "more in all 5", "better": true},
-      {"label": "Real SQL migrations read", "sub": "all 11,819 commands of seven open-source projects", "value": "100%",
-       "others": "2 of the 12 others crashed or left commands unread", "badge": "like most tools"},
-      {"label": "595 migrations checked in", "sub": "Cal.com, two CPU cores, median of five runs", "value": "0.8 s",
-       "others": "Squawk: 0.07 s · LockLint: 0.5 s · pgfence: 1.0 s", "badge": "Squawk is faster"}
+      {
+        "label": "Accuracy (F1) on real migrations",
+        "sub": "2,791 files of 13 projects, judged by PostgreSQL 17",
+        "value": "0.976",
+        "others": "migration-guard: 0.971 · Squawk: 0.616",
+        "badge": "best of 13",
+        "better": true
+      },
+      {
+        "label": "Dangerous migrations caught",
+        "sub": "599 in the same test, first try",
+        "value": "100%",
+        "others": "migrationpilot: 99.3% · migration-guard: 97.7%",
+        "badge": "the only one",
+        "better": true
+      },
+      {
+        "label": "Safe migrations without an alarm",
+        "sub": "1,609 in the same test",
+        "value": "98.1%",
+        "others": "migration-guard: 98.7% · pgfence: 86.5% · Squawk: 57.1%",
+        "badge": "second of 13"
+      },
+      {
+        "label": "Accuracy (F1) on labelled migrations",
+        "sub": "62 labelled from public documentation, first run",
+        "value": "0.97",
+        "others": "pgfence, pg-migration-lint: 0.88 · Squawk: 0.76",
+        "badge": "best of 13",
+        "better": true
+      },
+      {
+        "label": "Migrations written in TypeScript",
+        "sub": "commands analyzed in five open-source projects",
+        "value": "≥ 92%",
+        "others": "pgfence: 3–95%",
+        "badge": "more in all 5",
+        "better": true
+      },
+      {
+        "label": "595 migrations checked in",
+        "sub": "Cal.com, two CPU cores, median of five runs",
+        "value": "0.5 s",
+        "others": "Squawk: 0.08 s · LockLint: 0.6 s · pgfence: 1.2 s",
+        "badge": "Squawk is faster"
+      }
     ]
   },
   "charts": {
+    "measured": {
+      "title": "Dangerous or safe? 2,791 real migrations",
+      "subtitle": "F1 against what PostgreSQL 17 did with them: 1.00 means every danger caught and no false alarm.",
+      "format": "{:.3f}",
+      "max": 1,
+      "rows": [
+        ["stablgo", 0.976],
+        ["migration-guard", 0.971],
+        ["pg-lockguard", 0.914],
+        ["pg-migration-lint", 0.887],
+        ["safemigrate-lint", 0.861],
+        ["pgfence", 0.816],
+        ["migrate-safe", 0.757],
+        ["Eugene", 0.742],
+        ["pgrubic", 0.694],
+        ["LockLint", 0.693],
+        ["Squawk", 0.616],
+        ["migrationpilot", 0.594],
+        ["postgres-migration-safety-lint", 0.592]
+      ]
+    },
     "accuracy": {
       "title": "How well each tool tells dangerous from safe",
       "subtitle": "F1 on 62 labelled migrations: 1.00 means every danger caught and no false alarm.",
-      "format": "{:.2f}", "max": 1,
-      "rows": [["stablgo", 0.97], ["pgfence", 0.88], ["pg-migration-lint", 0.88], ["migrationpilot", 0.85], ["LockLint", 0.84], ["pgrubic", 0.77],
-               ["migrate-safe", 0.77], ["Squawk", 0.76], ["migration-guard", 0.72], ["safemigrate-lint", 0.71],
-               ["postgres-migration-safety-lint", 0.61], ["Eugene", 0.59], ["pg-lockguard", 0.56]]
+      "format": "{:.2f}",
+      "max": 1,
+      "rows": [
+        ["stablgo", 0.97],
+        ["pgfence", 0.88],
+        ["pg-migration-lint", 0.88],
+        ["migrationpilot", 0.85],
+        ["LockLint", 0.84],
+        ["pgrubic", 0.77],
+        ["migrate-safe", 0.77],
+        ["Squawk", 0.76],
+        ["migration-guard", 0.72],
+        ["safemigrate-lint", 0.71],
+        ["postgres-migration-safety-lint", 0.61],
+        ["Eugene", 0.59],
+        ["pg-lockguard", 0.56]
+      ]
     },
     "code": {
       "title": "Migrations written in TypeScript and JavaScript",
       "subtitle": "Share of the database commands each tool could analyze, as reported by the tool itself.",
-      "format": "{:.1f}%", "max": 100, "series": ["stablgo", "pgfence 0.9.0"],
-      "rows": [["Infisical (Knex)", 98.0, 3.4], ["ToolJet (TypeORM)", 92.8, 48.2], ["Outline (Sequelize)", 100, 82.9],
-               ["Immich (Kysely)", 99.7, 95.0], ["Directus (Knex)", 97.7, 70.7]]
+      "format": "{:.1f}%",
+      "max": 100,
+      "series": [
+        "stablgo",
+        "pgfence 0.9.0"
+      ],
+      "rows": [
+        ["Infisical (Knex)", 98.0, 3.4],
+        ["ToolJet (TypeORM)", 92.8, 48.2],
+        ["Outline (Sequelize)", 100, 82.9],
+        ["Immich (Kysely)", 99.7, 95.0],
+        ["Directus (Knex)", 97.7, 70.7]
+      ]
     }
   }
 }

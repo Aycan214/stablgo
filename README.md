@@ -4,7 +4,7 @@
 
 [![Go](https://img.shields.io/badge/go-1.26+-6B8E7A?style=flat-square)](https://go.dev/)
 [![CI](https://github.com/Aycan214/stablgo/actions/workflows/ci.yml/badge.svg)](https://github.com/Aycan214/stablgo/actions/workflows/ci.yml)
-[![Rules](https://img.shields.io/badge/rules-74-DE8B4B?style=flat-square)](#what-it-finds)
+[![Rules](https://img.shields.io/badge/rules-75-DE8B4B?style=flat-square)](#what-it-finds)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-12_to_18-6B8E7A?style=flat-square)](#good-to-know)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ECEAE6?style=flat-square)](./LICENSE)
 
@@ -39,12 +39,13 @@ your machine.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scorecard-dark.svg">
-  <img alt="stablgo against 12 other migration checkers. Accuracy (F1) on 62 labelled migrations, first run: stablgo 0.97, pgfence and pg-migration-lint 0.88, Squawk 0.76. Dangerous migrations caught: stablgo 34 of 36, pgfence and LockLint 33, Squawk 27. False alarms on 26 safe migrations: stablgo 0, pg-migration-lint 1, pgfence 6, Squawk 8. Commands analyzed in TypeScript migrations of five projects: stablgo at least 92 percent, pgfence 3 to 95 percent. Real SQL commands read: 100 percent, like most tools. 595 migrations checked in 0.8 seconds; Squawk needs 0.07, LockLint 0.5, pgfence 1.0." src="docs/assets/scorecard-light.svg" width="760">
+  <img alt="stablgo against 12 other migration checkers. Accuracy (F1) on 2,791 real migrations that PostgreSQL 17 judged, first try: stablgo 0.976, migration-guard 0.971, pg-lockguard 0.914, Squawk 0.616. Dangerous ones caught: stablgo 599 of 599, migrationpilot 595, migration-guard 585, Squawk 574. Safe ones without an alarm: migration-guard 98.7 percent, stablgo 98.1, Squawk 57.1. Accuracy on 62 labelled migrations, first run: stablgo 0.97, pgfence 0.88, Squawk 0.76. Commands analyzed in TypeScript migrations of five projects: stablgo at least 92 percent, pgfence 3 to 95. 595 migrations checked in 0.5 seconds; Squawk needs 0.08, LockLint 0.6, pgfence 1.2." src="docs/assets/scorecard-light.svg" width="760">
 </picture>
 
-The labels come from public documentation, not from stablgo's rules, and the real
-migrations from Cal.com, Coder, Mattermost, Supabase, Infisical and seven other
-open-source projects. Every number, where the other tools are better and how to
+A real PostgreSQL server ran 2,791 migrations of 13 open-source projects and said
+which ones block or break something. stablgo saw these projects for the first time.
+Three rounds before this one are published as well, and stablgo didn't win those. All
+numbers, where the other tools are better and how to
 reproduce it: **[benchmarks/README.md](./benchmarks/README.md)**.
 
 ---
