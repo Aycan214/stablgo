@@ -1,10 +1,10 @@
 // Package pgwasm runs PostgreSQL's own SQL parser (libpg_query) as WebAssembly
 // inside the binary, so stablgo needs no CGO and no PostgreSQL install.
 //
-// The WebAssembly files come from github.com/wasilibs/go-pgquery (see
-// THIRD_PARTY_NOTICES.md). The host is our own for one reason: compiling the
-// module takes over a second, and only a host that sets wazero's compilation
-// cache can skip that on every run but the first.
+// The WebAssembly files are built by build/Dockerfile (see
+// THIRD_PARTY_NOTICES.md). The host is our own because compiling the module
+// takes a moment, and only a host that sets wazero's compilation cache can skip
+// that on every run but the first.
 package pgwasm
 
 import (
@@ -30,9 +30,9 @@ import (
 // GrammarVersion is the PostgreSQL major version whose grammar is embedded.
 // Syntax added in later versions does not parse and must be reported as not
 // analyzed, never skipped.
-const GrammarVersion = 17
+const GrammarVersion = 18
 
-//go:embed libpg_query_17.wasm
+//go:embed libpg_query_18.wasm
 var parserWASM []byte
 
 //go:embed memory.wasm

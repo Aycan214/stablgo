@@ -1,7 +1,7 @@
 package pgmodel
 
 import (
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 
 	"github.com/Aycan214/stablgo/internal/catalog"
 	"github.com/Aycan214/stablgo/internal/i18n"

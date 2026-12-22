@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 )
 
 // Table is a table or materialized view.
@@ -34,7 +34,7 @@ type Table struct {
 // spare it a scan.
 func (t *Table) Checked() bool {
 	for _, k := range t.Constraints {
-		if k.Kind == pg.ConstrType_CONSTR_CHECK && k.Valid {
+		if k.Kind == pg.ConstrType_CONSTR_CHECK && k.Valid && k.Enforced {
 			return true
 		}
 	}
@@ -46,6 +46,9 @@ type Column struct {
 	Type    Type
 	NotNull bool
 	Default bool
+	// Virtual is a generated column that is computed when it is read
+	// (PostgreSQL 18), so it takes no space in the table.
+	Virtual bool
 	// AddedIn is the file that added it, also when that created the table.
 	AddedIn string
 }
@@ -54,7 +57,10 @@ type Column struct {
 type Constraint struct {
 	Kind  pg.ConstrType
 	Valid bool
-	// NotNull lists the columns that a CHECK proves to be not null.
+	// Enforced is false for NOT ENFORCED (PostgreSQL 18): nothing is checked.
+	Enforced bool
+	// NotNull lists the columns that a CHECK proves to be not null, or that a
+	// NOT NULL constraint is on.
 	NotNull []string
 	Columns []string // as they were called when it was added; empty for a CHECK
 	// References is the other table of a foreign key.
@@ -292,7 +298,7 @@ func (c *Catalog) touch(name string) *Table {
 // col has no NULLs, so SET NOT NULL can skip its scan.
 func (t *Table) ProvesNotNull(col string) bool {
 	for _, k := range t.Constraints {
-		if k.Valid && slices.Contains(k.NotNull, col) {
+		if k.Valid && k.Enforced && slices.Contains(k.NotNull, col) {
 			return true
 		}
 	}

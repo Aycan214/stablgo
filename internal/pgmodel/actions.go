@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 
 	"github.com/Aycan214/stablgo/internal/catalog"
 	"github.com/Aycan214/stablgo/internal/i18n"
@@ -430,6 +430,20 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 			other = k.References
 		}
 		b.add("alter-table.validate-constraint", name, target{"referenced", other})
+	case pg.AlterTableType_AT_AlterConstraint:
+		change := cmd.GetDef().GetAtalterConstraint()
+		if !change.GetAlterEnforceability() {
+			b.add("alter-table.other", name)
+			return
+		}
+		op, other := "alter-table.unenforce-constraint", ""
+		if change.GetIsEnforced() {
+			op = "alter-table.enforce-constraint"
+		}
+		if k := t.Constraints[change.GetConname()]; k != nil {
+			other = k.References
+		}
+		b.add(op, name, target{"referenced", other}).Name = change.GetConname()
 	case pg.AlterTableType_AT_DropConstraint:
 		other := ""
 		if k := t.Constraints[cmd.GetName()]; k != nil {
@@ -454,7 +468,14 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 			b.add("alter-table.rewrite", name)
 		}
 	case pg.AlterTableType_AT_SetExpression:
-		b.add("alter-table.set-expression-rewrite", name).Unsure = i18n.T("a virtual generated column (PostgreSQL 18) is not rewritten")
+		switch col := t.Columns[cmd.GetName()]; {
+		case col == nil || col.Type.Name == "":
+			b.add("alter-table.set-expression-rewrite", name).Unsure = i18n.T("a virtual generated column (PostgreSQL 18) is not rewritten")
+		case col.Virtual:
+			b.add("alter-table.other", name)
+		default:
+			b.add("alter-table.set-expression-rewrite", name)
+		}
 	case pg.AlterTableType_AT_AttachPartition:
 		child := partition()
 		op, unsure := "alter-table.attach-partition", ""
@@ -529,7 +550,9 @@ func (b *builder) addColumn(t *catalog.Table, name string, d *pg.ColumnDef) {
 		case pg.ConstrType_CONSTR_IDENTITY:
 			reason = i18n.T("an identity column gets a number for every row")
 		case pg.ConstrType_CONSTR_GENERATED:
-			reason = i18n.T("a stored generated column is computed for every row")
+			if k.GetGeneratedKind() != "v" { // PostgreSQL 18 computes those when they are read
+				reason = i18n.T("a stored generated column is computed for every row")
+			}
 		case pg.ConstrType_CONSTR_DEFAULT:
 			def = k.GetRawExpr()
 			if fn, maybe := volatileCall(def, b.cat); fn != "" {
@@ -560,7 +583,7 @@ func (b *builder) addConstraint(t *catalog.Table, name string, k *pg.Constraint,
 	var a *Action
 	switch k.GetContype() {
 	case pg.ConstrType_CONSTR_CHECK:
-		if k.GetSkipValidation() {
+		if k.GetSkipValidation() || !k.GetIsEnforced() {
 			a = b.add("alter-table.add-not-valid", name)
 		} else if op := "alter-table.add-check"; len(column) == 0 {
 			a = b.add(op, name)
@@ -569,7 +592,7 @@ func (b *builder) addConstraint(t *catalog.Table, name string, k *pg.Constraint,
 		}
 	case pg.ConstrType_CONSTR_FOREIGN:
 		op := "alter-table.add-foreign-key"
-		if k.GetSkipValidation() || !hasValues {
+		if k.GetSkipValidation() || !hasValues || !k.GetIsEnforced() {
 			op = "alter-table.add-foreign-key-not-valid"
 		}
 		a = b.add(op, name, target{"referenced", b.cat.Name(k.GetPktable())})
@@ -600,6 +623,19 @@ func (b *builder) addConstraint(t *catalog.Table, name string, k *pg.Constraint,
 		}
 	case pg.ConstrType_CONSTR_EXCLUSION:
 		a = b.add("alter-table.add-exclusion", name)
+	case pg.ConstrType_CONSTR_NOTNULL:
+		if len(column) > 0 {
+			return // part of the new column
+		}
+		if k.GetSkipValidation() {
+			a = b.add("alter-table.add-not-valid", name)
+		} else {
+			for _, col := range cols {
+				b.setNotNull(nil, t, name, col)
+				b.out[len(b.out)-1].Name = col
+			}
+			return
+		}
 	default:
 		return // NOT NULL, DEFAULT and generated are part of the column
 	}

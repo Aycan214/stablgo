@@ -151,8 +151,9 @@ ignore:
 - Prisma runs a migration's statements together up to 7.3 and one by one since
   7.4. stablgo reads the version from `node_modules`, the lock file or
   `package.json`.
-- SQL is read with the PostgreSQL 17 grammar. Syntax that only exists in 18 or
-  19 is reported as not analyzed.
+- SQL is read with the PostgreSQL 18 grammar. Syntax that only exists in 19 is
+  reported as not analyzed. With `--pg-version`, statements that your server is
+  too old for are reported as well.
 - The compiled parser is cached in your user cache folder. Set
   `STABLGO_CACHE_DIR` to move it, or to `off` to disable it.
 

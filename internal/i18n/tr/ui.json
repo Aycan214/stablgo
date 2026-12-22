@@ -170,6 +170,7 @@
     "every row of %s is updated": "%s tablosunun bütün satırları güncelleniyor",
     "everything in schema %s is deleted": "%s şemasındaki her şey siliniyor",
     "schema %s → %s": "%s şeması → %s",
+    "%s needs PostgreSQL %d; the migrations run on %d": "%s için PostgreSQL %d gerekiyor; migration'lar %d üzerinde çalışıyor",
     "the fix would lead to a different schema": "düzeltme farklı bir şemaya yol açardı",
     "add the index yourself: the schema file of an ORM has to know about it as well": "indeksi kendiniz ekleyin: ORM kullanıyorsanız şema dosyasının da bunu bilmesi gerekir",
     "(new file)": "(yeni dosya)",

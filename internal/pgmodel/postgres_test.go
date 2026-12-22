@@ -29,6 +29,7 @@ import (
 // reads them all can be told from one that doesn't.
 const liveSchema = `
 CREATE EXTENSION citext;
+CREATE EXTENSION btree_gist;
 CREATE TABLE users (id bigint PRIMARY KEY, email varchar(100), name text, age int, nick text NOT NULL DEFAULT 'x', note text, CONSTRAINT note_set CHECK (note IS NOT NULL));
 ALTER TABLE users ADD CONSTRAINT age_ok CHECK (age > 0) NOT VALID;
 CREATE TABLE orders (id bigint PRIMARY KEY, user_id bigint CONSTRAINT orders_user REFERENCES users (id), buyer_id bigint, total numeric(10,2), status varchar(20),
@@ -65,6 +66,12 @@ CREATE FUNCTION steady() RETURNS int LANGUAGE sql IMMUTABLE AS 'SELECT 1';
 CREATE FUNCTION shaky() RETURNS int LANGUAGE plpgsql AS $$ BEGIN RETURN 1; END $$;
 `
 
+// liveSchema18 comes on top from PostgreSQL 18 on.
+const liveSchema18 = `
+ALTER TABLE users ADD CONSTRAINT name_there NOT NULL name NOT VALID;
+CREATE TABLE modern (id bigint, half int, twice int GENERATED ALWAYS AS (half * 2) VIRTUAL, owner bigint CONSTRAINT modern_owner REFERENCES users (id) NOT ENFORCED);
+`
+
 const liveRows = `
 INSERT INTO users SELECT g, 'a' || g, 'n', 1, 'x', 'n' FROM generate_series(1, 1000) g;
 INSERT INTO orders (id, user_id, buyer_id, total, status, due, code, span) SELECT g, g, g, g, 's', now(), g, int4range(g, g + 1) FROM generate_series(1, 1000) g;
@@ -81,6 +88,8 @@ INSERT INTO kinds SELECT '10:00', now(), '1', '10.0.0.0/8', 'x', '{a}', '{}', no
 INSERT INTO lines SELECT g, g FROM generate_series(1, 1000) g;
 ANALYZE;
 `
+
+const liveRows18 = "INSERT INTO modern (id, half, owner) SELECT g, g, g FROM generate_series(1, 1000) g;\n"
 
 // liveCase is a command. since is the first version that has it.
 type liveCase struct {
@@ -177,6 +186,20 @@ var inTransaction = []liveCase{
 	{sql: "ALTER TABLE plain ADD CONSTRAINT c UNIQUE USING INDEX plain_a"},
 	{sql: "ALTER TABLE plain ADD CONSTRAINT c PRIMARY KEY USING INDEX plain_b"},
 	{sql: "ALTER TABLE plain ADD CONSTRAINT c PRIMARY KEY USING INDEX plain_a"},
+
+	{sql: "ALTER TABLE users ADD CONSTRAINT c NOT NULL age", since: 18},
+	{sql: "ALTER TABLE users ADD CONSTRAINT c NOT NULL note", since: 18},
+	{sql: "ALTER TABLE users ADD CONSTRAINT c NOT NULL age NOT VALID", since: 18},
+	{sql: "ALTER TABLE users VALIDATE CONSTRAINT name_there", since: 18},
+	{sql: "ALTER TABLE users ALTER CONSTRAINT name_there NO INHERIT", since: 18},
+	{sql: "ALTER TABLE orders ADD COLUMN x bigint GENERATED ALWAYS AS (id + 1)", since: 18},
+	{sql: "ALTER TABLE orders ADD COLUMN x bigint GENERATED ALWAYS AS (id + 1) VIRTUAL", since: 18},
+	{sql: "ALTER TABLE modern ALTER COLUMN twice SET EXPRESSION AS (half * 3)", since: 18},
+	{sql: "ALTER TABLE users ADD CONSTRAINT c CHECK (age < 9) NOT ENFORCED", since: 18},
+	{sql: "ALTER TABLE orders ADD CONSTRAINT c FOREIGN KEY (user_id) REFERENCES users (id) NOT ENFORCED", since: 18},
+	{sql: "ALTER TABLE modern ALTER CONSTRAINT modern_owner ENFORCED", since: 18},
+	{sql: "ALTER TABLE orders ALTER CONSTRAINT orders_user NOT ENFORCED", since: 18},
+	{sql: "ALTER TABLE orders ADD CONSTRAINT c UNIQUE (id, span WITHOUT OVERLAPS)", since: 18},
 
 	{sql: "ALTER TABLE plain DISABLE TRIGGER touched"},
 	{sql: "ALTER TABLE plain ENABLE ALWAYS TRIGGER touched"},
@@ -365,14 +388,28 @@ func TestAgainstPostgres(t *testing.T) {
 			psql("postgres", stop+drop+"CREATE ROLE stablgo_someone;\nCREATE DATABASE stablgo_locks;\nCREATE DATABASE stablgo_probe;")
 			defer psql("postgres", stop+drop)
 			psql("stablgo_probe", stop+liveProbe)
-			psql("stablgo_locks", stop+liveSchema+liveRows+liveHelpers+"CREATE ACCESS METHOD heap2 TYPE TABLE HANDLER heap_tableam_handler;")
+			psql("stablgo_locks", stop+schemaFor(version)+rowsFor(version)+liveHelpers+"CREATE ACCESS METHOD heap2 TYPE TABLE HANDLER heap_tableam_handler;")
 			checkLive(t, version, func(db, script string) string { return psql(db, stop+script) })
 		})
 	}
 }
 
+func schemaFor(version int) string {
+	if version >= 18 {
+		return liveSchema + liveSchema18
+	}
+	return liveSchema
+}
+
+func rowsFor(version int) string {
+	if version >= 18 {
+		return liveRows18 + liveRows
+	}
+	return liveRows
+}
+
 func checkLive(t *testing.T, version int, psql func(db, script string) string) {
-	base := parse(t, liveSchema)
+	base := parse(t, schemaFor(version))
 	model := func(sql string) []Effect {
 		cat := catalog.New()
 		for _, s := range base.Statements {

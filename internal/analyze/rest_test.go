@@ -98,7 +98,7 @@ func restOf(findings []scanner.Finding) []scanner.Finding {
 func TestRemainingRules(t *testing.T) {
 	// Covered by the tests below, or in other files.
 	seen := map[string]bool{"process.unanalyzable-statement": true, "process.dynamic-sql": true, "process.transaction-nesting": true,
-		"process.edited-after-merge": true, "process.version-conflict": true, "process.file-will-be-skipped": true, "design.prefer-text": true}
+		"process.edited-after-merge": true, "process.version-conflict": true, "process.file-will-be-skipped": true, "process.needs-newer-postgres": true, "design.prefer-text": true}
 	for group, cases := range restCases {
 		t.Run(group, func(t *testing.T) {
 			for _, c := range cases {

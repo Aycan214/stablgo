@@ -53,6 +53,11 @@ var (
 		"Add it as NOT VALID, which is instant, and validate it in a later migration. VALIDATE CONSTRAINT lets reads and writes continue.",
 		"sql-altertable.html#SQL-ALTERTABLE-DESC-ADD-TABLE-CONSTRAINT", []string{"blocks-reads", "blocks-writes", "scan"},
 		ids{"squawk": "constraint-missing-not-valid", "eugene": "E1", "pg-migration-lint": "PGM015", "strong_migrations": "add_check_constraint", "atlas": "PG305"})
+	enforceConstraint = lock("constraint-enforced-in-one-step", scanner.SeverityHigh,
+		"Constraint is enforced and checked in one step",
+		"ALTER CONSTRAINT … ENFORCED checks every existing row under an ACCESS EXCLUSIVE lock on the table, and writes to the referenced table wait as well.",
+		"Drop the constraint and add it again as NOT VALID, both of which are instant, and validate it in a later migration. VALIDATE CONSTRAINT lets writes continue.",
+		"sql-altertable.html#SQL-ALTERTABLE-DESC-ALTER-CONSTRAINT", []string{"blocks-reads", "blocks-writes", "scan"}, nil)
 	setNotNull = lock("set-not-null", scanner.SeverityHigh,
 		"SET NOT NULL reads the whole table under a lock",
 		"SET NOT NULL takes an ACCESS EXCLUSIVE lock, so every query on the table waits while all rows are checked for NULLs.",
@@ -157,7 +162,7 @@ var (
 		"sql-altertype.html#SQL-ALTERTYPE-NOTES", []string{"fails"}, nil)
 )
 
-var lockRules = []scanner.Rule{indexNotConcurrent, dropIndexNotConcurrent, reindexNotConcurrent, concurrentInTransaction, concurrentInMultiStatement,
+var lockRules = []scanner.Rule{enforceConstraint, indexNotConcurrent, dropIndexNotConcurrent, reindexNotConcurrent, concurrentInTransaction, concurrentInMultiStatement,
 	fkNotValid, checkNotValid, setNotNull, uniqueWithoutIndex, primaryKeyWithoutIndex, exclusionConstraint, typeChangeRewrite, volatileDefault,
 	generatedOrIdentity, missingLockTimeout, concurrentStatementTimeout, longHold, vacuumFull, repackNotConcurrent, attachPartitionScan, detachPartition,
 	refreshMatview, tableRewriteOther, explicitLockTable, enumAddValue}

@@ -18,6 +18,9 @@ CREATE TABLE orders (id bigint PRIMARY KEY, user_id bigint, status text, total n
 CREATE INDEX old_idx ON orders (status);
 `
 
+// target is the server the fixes are for; empty means nobody said.
+var target scanner.Postgres
+
 // project writes files and returns their folder.
 func project(t *testing.T, files map[string]string) string {
 	t.Helper()
@@ -47,7 +50,7 @@ func plan(t testing.TB, dir, fresh string) (*Plan, sources.Set) {
 			changed[f.Abs] = true
 		}
 	}
-	p, err := Build(context.Background(), set, analyze.Options{Base: "main", Changed: changed}, func(f sources.File) bool { return changed[f.Abs] })
+	p, err := Build(context.Background(), set, analyze.Options{Base: "main", Changed: changed, Postgres: target}, func(f sources.File) bool { return changed[f.Abs] })
 	if err != nil {
 		t.Fatal(err)
 	}

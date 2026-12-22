@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/Aycan214/stablgo/internal/sqlparse"
@@ -155,6 +155,7 @@ func (c *Catalog) addColumn(t *Table, d *pg.ColumnDef, file string) {
 		case pg.ConstrType_CONSTR_DEFAULT, pg.ConstrType_CONSTR_IDENTITY, pg.ConstrType_CONSTR_GENERATED:
 			col.Default = true
 		}
+		col.Virtual = col.Virtual || k.GetConstraint().GetGeneratedKind() == "v"
 		c.addConstraint(t, k.GetConstraint(), []string{d.GetColname()}, file)
 	}
 }
@@ -165,7 +166,7 @@ func ConstraintName(table string, cols []string, k *pg.Constraint) string {
 	if k.GetConname() != "" {
 		return k.GetConname()
 	}
-	suffix := map[pg.ConstrType]string{pg.ConstrType_CONSTR_FOREIGN: "fkey", pg.ConstrType_CONSTR_UNIQUE: "key", pg.ConstrType_CONSTR_PRIMARY: "pkey", pg.ConstrType_CONSTR_CHECK: "check", pg.ConstrType_CONSTR_EXCLUSION: "excl"}[k.GetContype()]
+	suffix := map[pg.ConstrType]string{pg.ConstrType_CONSTR_FOREIGN: "fkey", pg.ConstrType_CONSTR_NOTNULL: "not_null", pg.ConstrType_CONSTR_UNIQUE: "key", pg.ConstrType_CONSTR_PRIMARY: "pkey", pg.ConstrType_CONSTR_CHECK: "check", pg.ConstrType_CONSTR_EXCLUSION: "excl"}[k.GetContype()]
 	parts := []string{table[strings.LastIndexByte(table, '.')+1:]}
 	switch k.GetContype() {
 	case pg.ConstrType_CONSTR_PRIMARY:
@@ -205,10 +206,16 @@ func ConstraintColumns(k *pg.Constraint, column []string) []string {
 	return Strings(k.GetKeys())
 }
 
+// enforceable reports whether a constraint can be NOT ENFORCED at all. For the
+// others the parser leaves the field empty.
+func enforceable(k *pg.Constraint) bool {
+	return k.GetContype() == pg.ConstrType_CONSTR_CHECK || k.GetContype() == pg.ConstrType_CONSTR_FOREIGN
+}
+
 func (c *Catalog) addConstraint(t *Table, k *pg.Constraint, column []string, file string) {
 	cols := ConstraintColumns(k, column)
 	name := ConstraintName(t.Name, cols, k)
-	kept := &Constraint{Kind: k.GetContype(), Valid: !k.GetSkipValidation(), Columns: cols}
+	kept := &Constraint{Kind: k.GetContype(), Valid: !k.GetSkipValidation(), Enforced: k.GetIsEnforced() || !enforceable(k), Columns: cols}
 	notNull := func(names []string) {
 		for _, n := range names {
 			if col := t.Columns[n]; col != nil {
@@ -220,8 +227,11 @@ func (c *Catalog) addConstraint(t *Table, k *pg.Constraint, column []string, fil
 	}
 	switch k.GetContype() {
 	case pg.ConstrType_CONSTR_NOTNULL:
-		notNull(cols)
-		return
+		if !k.GetSkipValidation() {
+			notNull(cols)
+			return
+		}
+		kept.NotNull = cols // PostgreSQL 18: new rows only, until it is validated
 	case pg.ConstrType_CONSTR_IDENTITY:
 		notNull(cols)
 		return
@@ -326,9 +336,21 @@ func (c *Catalog) alterTable(s *pg.AlterTableStmt, file string) {
 			}
 		case pg.AlterTableType_AT_AddConstraint:
 			c.addConstraint(t, cmd.GetDef().GetConstraint(), nil, file)
+		case pg.AlterTableType_AT_AlterConstraint:
+			change := cmd.GetDef().GetAtalterConstraint()
+			if k := t.Constraints[change.GetConname()]; k != nil && change.GetAlterEnforceability() {
+				k.Enforced, k.Valid = change.GetIsEnforced(), change.GetIsEnforced()
+			}
 		case pg.AlterTableType_AT_ValidateConstraint:
 			if k := t.Constraints[cmd.GetName()]; k != nil {
 				k.Valid = true
+				if k.Kind == pg.ConstrType_CONSTR_NOTNULL {
+					for _, name := range k.NotNull {
+						if col := t.Columns[name]; col != nil {
+							col.NotNull = true
+						}
+					}
+				}
 			}
 		case pg.AlterTableType_AT_DropConstraint:
 			if k := t.Constraints[cmd.GetName()]; k != nil {

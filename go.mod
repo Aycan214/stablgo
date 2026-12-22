@@ -6,7 +6,7 @@ require (
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
-	github.com/pganalyze/pg_query_go/v6 v6.2.5
+	github.com/pganalyze/pg_query_go/v18 v18.1.0
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/wasilibs/wazero-helpers v0.0.0-20250123031827-cd30c44769bb
 	golang.org/x/sys v0.50.0

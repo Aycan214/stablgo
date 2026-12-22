@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 
 	"github.com/Aycan214/stablgo/internal/catalog"
 	"github.com/Aycan214/stablgo/internal/i18n"
@@ -216,7 +216,9 @@ func (f *File) checkAlter(table string, cmd *pg.AlterTableCmd) {
 			for i, n := range names {
 				exprs[i] = quote(n)
 			}
-			f.checkDuplicates(table, names, exprs, "")
+			if !k.GetWithoutOverlaps() { // equal keys are fine there, overlaps are not
+				f.checkDuplicates(table, names, exprs, "")
+			}
 		}
 	}
 }

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 )
 
 // Kind names the command of a parse tree the way a person would write it:

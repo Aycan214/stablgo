@@ -10,6 +10,7 @@ import (
 
 	"github.com/Aycan214/stablgo/internal/analyze"
 	"github.com/Aycan214/stablgo/internal/pgwire"
+	"github.com/Aycan214/stablgo/internal/scanner"
 	"github.com/Aycan214/stablgo/internal/sources"
 	"github.com/Aycan214/stablgo/internal/sqlparse"
 )
@@ -19,7 +20,7 @@ import (
 const schemaSQL = `SELECT 'column ' || c.oid::regclass || '.' || a.attname || ' ' || format_type(a.atttypid, a.atttypmod) || ' ' || a.attnotnull || ' ' || coalesce(pg_get_expr(d.adbin, d.adrelid), '')
 FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
 WHERE c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname LIKE 'pg\_%' OR nspname = 'information_schema') AND a.attnum > 0 AND NOT a.attisdropped AND c.relkind IN ('r', 'p', 'v', 'm')
-UNION ALL SELECT 'constraint ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid) || ' ' || convalidated FROM pg_constraint WHERE conrelid <> 0 AND contype <> 'n'
+UNION ALL SELECT 'constraint ' || conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid) || ' ' || convalidated FROM pg_constraint WHERE conrelid <> 0
 UNION ALL SELECT 'index ' || pg_get_indexdef(i.indexrelid) || ' ' || i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relnamespace NOT IN (SELECT oid FROM pg_namespace WHERE nspname LIKE 'pg\_%')
 ORDER BY 1`
 
@@ -134,6 +135,9 @@ func (s server) compare(template string, p *Plan, set sources.Set, fresh map[str
 // The fixed migration has to run, and end in exactly the same schema.
 func TestSameSchemaOnPostgres(t *testing.T) {
 	s := connect(t)
+	version := s.must("postgres", "SELECT current_setting('server_version_num')::int / 10000")[0][0]
+	target = scanner.Postgres{TargetVersion: version, Source: "test"}
+	defer func() { target = scanner.Postgres{} }()
 	fixed := 0
 	for i, sql := range []string{
 		"CREATE INDEX i ON users (age);\nSELECT 1;",

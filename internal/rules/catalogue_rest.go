@@ -129,6 +129,11 @@ var (
 		"Its name or content doesn't match what the tool looks for. Most tools leave such files out without an error, so the deploy succeeds and the change is missing.",
 		"Rename the file or add the marker the tool needs.",
 		"ddl-alter.html", []string{"no-effect"}, nil)
+	needsNewer = define(scanner.CategoryProcess, "needs-newer-postgres", scanner.SeverityHigh,
+		"Server is too old for this statement",
+		"The statement uses something that a later PostgreSQL version introduced. On your servers it fails, and everything after it in the migration doesn't run.",
+		"Upgrade the server first, or write it in a way that your version knows.",
+		"release.html", []string{"fails"}, nil)
 	psqlMeta = define(scanner.CategoryProcess, "psql-meta-command", scanner.SeverityHigh,
 		"Command only works in psql",
 		"Commands that start with a backslash belong to the psql program and are not SQL. Migration tools send them to PostgreSQL, which answers with a syntax error.",
@@ -143,7 +148,7 @@ var perfRules = []scanner.Rule{fkWithoutIndex, duplicateIndex, jsonNotJsonb, lar
 var designRules = []scanner.Rule{preferTimestamptz, preferBigintPK, preferIdentity, optIn(preferText), banChar, moneyType, tableWithoutPK, unloggedTable,
 	identifierTooLong, identifierNeedsQuotes}
 
-var processRules = []scanner.Rule{Unanalyzable, dynamicSQL, transactionNesting, uncommittedTransaction, editedAfterMerge, versionConflict, fileSkipped, psqlMeta}
+var processRules = []scanner.Rule{Unanalyzable, dynamicSQL, transactionNesting, uncommittedTransaction, editedAfterMerge, versionConflict, fileSkipped, needsNewer, psqlMeta}
 
 // optIn marks a rule that runs only when the project asks for it.
 func optIn(r scanner.Rule) scanner.Rule {

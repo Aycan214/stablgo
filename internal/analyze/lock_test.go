@@ -224,7 +224,7 @@ func TestLockRules(t *testing.T) {
 		})
 	}
 	// Covered below, because they depend on the tool or the version.
-	for _, id := range []string{"lock.concurrent-in-multi-statement", "lock.repack-not-concurrent"} {
+	for _, id := range []string{"lock.concurrent-in-multi-statement", "lock.repack-not-concurrent", "lock.constraint-enforced-in-one-step"} {
 		seen[id] = true
 	}
 	for _, r := range rules.All() {

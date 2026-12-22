@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+PostgreSQL 18 is understood, not only read:
+
+- Virtual generated columns, NOT NULL constraints that are added as NOT VALID,
+  NOT ENFORCED constraints and WITHOUT OVERLAPS. Locks and scans of each were
+  compared with real servers from 12 to 18.
+- With `--pg-version 18`, the fix for SET NOT NULL is two statements instead of
+  four.
+- New rule `lock.constraint-enforced-in-one-step`.
+- New rule `process.needs-newer-postgres`: syntax and functions that the target
+  version doesn't have, such as MERGE on 14 or uuidv7() on 17.
+- A generated fix is only offered if it reads back as the statement it was made
+  from.
+
 All 63 rules planned for the first release. A clean folder can be "ready" now.
 
 - Security: credentials written in a migration, and triggers that are switched
@@ -62,7 +75,7 @@ All 63 rules planned for the first release. A clean folder can be "ready" now.
 - `ALTER SCHEMA … RENAME` is reported as breaking the running app.
 - No finding for `DROP DEFAULT` on a column that has no default, nor for type
   changes such as `timestamp` to `timestamp(6)` that keep every value.
-- PostgreSQL 17's own parser, embedded as WebAssembly: no CGO, no PostgreSQL
+- PostgreSQL 18's own parser, embedded as WebAssembly: no CGO, no PostgreSQL
   install. The compiled parser is cached, so only the first run is slow.
 - Reads `.sql` files statement by statement. A statement that can't be parsed
   is reported with its line and never hides the ones around it.

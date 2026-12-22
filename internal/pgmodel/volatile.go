@@ -3,7 +3,7 @@ package pgmodel
 import (
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/Aycan214/stablgo/internal/catalog"

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	pg "github.com/pganalyze/pg_query_go/v18"
 )
 
 // describe writes the schema as one sorted line per fact, without the files
@@ -19,7 +21,10 @@ func (c *Catalog) describe() []string {
 			add("column %s.%s %s not null=%v default=%v", name, col, d.Type, d.NotNull, d.Default)
 		}
 		for k, v := range t.Constraints {
-			add("constraint %s.%s kind=%s valid=%v columns=%s references=%s", name, k, v.Kind, v.Valid, strings.Join(v.Columns, ","), v.References)
+			if v.Kind == pg.ConstrType_CONSTR_NOTNULL && v.Valid {
+				continue // the column says it already
+			}
+			add("constraint %s.%s kind=%s valid=%v enforced=%v columns=%s references=%s", name, k, v.Kind, v.Valid, v.Enforced, strings.Join(v.Columns, ","), v.References)
 		}
 	}
 	for name, i := range c.indexes {

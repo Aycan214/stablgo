@@ -3,7 +3,7 @@ package rules
 import (
 	"slices"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 
 	"github.com/Aycan214/stablgo/internal/i18n"
 	"github.com/Aycan214/stablgo/internal/pgmodel"
@@ -96,6 +96,8 @@ func (f *File) checkAction(a pgmodel.Action) {
 		flag(fkNotValid, f.fixNotValid(a))
 	case "alter-table.add-check", "alter-table.add-column-scan":
 		flag(checkNotValid, f.fixNotValid(a))
+	case "alter-table.enforce-constraint":
+		flag(enforceConstraint, nil)
 	case "alter-table.set-not-null":
 		flag(setNotNull, f.fixNotNull(a))
 	case "alter-table.add-unique":

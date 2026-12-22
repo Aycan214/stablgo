@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/Aycan214/stablgo/internal/catalog"
@@ -40,8 +40,8 @@ func (f *File) fix(autofix string, split bool, note string, steps ...any) *scann
 			}
 		}
 		sql, err := sqlparse.Deparse(node)
-		if err != nil {
-			return nil
+		if err != nil || !sqlparse.Means(sql, node) {
+			return nil // better none than one that says something else
 		}
 		out = append(out, sql+";")
 	}
@@ -274,7 +274,19 @@ func (f *File) columnWithout(a pgmodel.Action, kinds ...pg.ConstrType) *pg.Node 
 // notNullSteps makes a column NOT NULL without a scan under a lock.
 func (f *File) notNullSteps(column string) []any {
 	table, col := f.table(), quote(column)
-	check := quote(f.stmt.Node.GetAlterTableStmt().GetRelation().GetRelname() + "_" + column + "_not_null")
+	// PostgreSQL 18 does it in two steps, and names the constraint just as SET
+	// NOT NULL would.
+	name := f.stmt.Node.GetAlterTableStmt().GetRelation().GetRelname() + "_" + column + "_not_null"
+	if f.versionKnown && f.version >= 18 && len(name) <= maxName && f.cat.TableNamed(f.cat.Name(f.stmt.Node.GetAlterTableStmt().GetRelation())).Constraints[name] == nil {
+		return []any{
+			fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT %s NOT NULL %s NOT VALID", table, quote(name), col),
+			fmt.Sprintf("ALTER TABLE %s VALIDATE CONSTRAINT %s", table, quote(name)),
+		}
+	}
+	// Not "…_not_null": PostgreSQL 18 gives that name to the constraint that
+	// SET NOT NULL creates.
+	const ending = "_not_null_check"
+	check := quote(cut(f.stmt.Node.GetAlterTableStmt().GetRelation().GetRelname()+"_"+column, maxName-len(ending)) + ending)
 	return []any{
 		fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT %s CHECK (%s IS NOT NULL) NOT VALID", table, check, col),
 		fmt.Sprintf("ALTER TABLE %s VALIDATE CONSTRAINT %s", table, check),
@@ -289,7 +301,7 @@ func (f *File) fixNotNull(a pgmodel.Action) *scanner.Fix {
 
 // fixUnique builds the index of a UNIQUE constraint first.
 func (f *File) fixUnique(a pgmodel.Action) *scanner.Fix {
-	if a.Name = f.freeName(a); a.Constraint.GetDeferrable() || len(a.Columns) == 0 || a.Name == "" {
+	if a.Name = f.freeName(a); a.Constraint.GetDeferrable() || a.Constraint.GetWithoutOverlaps() || len(a.Columns) == 0 || a.Name == "" {
 		return nil
 	}
 	var steps []any
@@ -302,7 +314,7 @@ func (f *File) fixUnique(a pgmodel.Action) *scanner.Fix {
 // fixPrimaryKey also makes the columns NOT NULL first, or attaching the index
 // would scan the table under the lock.
 func (f *File) fixPrimaryKey(a pgmodel.Action) *scanner.Fix {
-	if a.Constraint.GetDeferrable() || a.Cmd.GetSubtype() == pg.AlterTableType_AT_AddColumn {
+	if a.Constraint.GetDeferrable() || a.Constraint.GetWithoutOverlaps() || a.Cmd.GetSubtype() == pg.AlterTableType_AT_AddColumn {
 		return nil
 	}
 	relation := f.stmt.Node.GetAlterTableStmt().GetRelation()

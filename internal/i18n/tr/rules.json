@@ -100,6 +100,16 @@
       "description": "REPACK, CONCURRENTLY olmadan baştan sona ACCESS EXCLUSIVE kilidi tutar. CONCURRENTLY ile ise PostgreSQL partitioned, unlogged veya primary key'i olmayan tabloları ve transaction içinde çalışmayı reddeder.",
       "remediation": "REPACK (CONCURRENTLY) komutunu transaction dışında, primary key'i olan bir tabloda kullanın."
     },
+    "lock.constraint-enforced-in-one-step": {
+      "title": "Kısıt tek adımda zorunlu kılınıp kontrol ediliyor",
+      "description": "ALTER CONSTRAINT … ENFORCED, tabloyu ACCESS EXCLUSIVE ile kilitleyip mevcut bütün satırları kontrol eder; bağlı olduğu tabloya yazmalar da bekler.",
+      "remediation": "Kısıtı silip NOT VALID olarak yeniden ekleyin; ikisi de anlıktır. Sonraki bir migration'da doğrulayın. VALIDATE CONSTRAINT yazmaları engellemez."
+    },
+    "process.needs-newer-postgres": {
+      "title": "Sunucu bu komut için eski",
+      "description": "Komut, sonraki bir PostgreSQL sürümüyle gelen bir özelliği kullanıyor. Sizin sunucularınızda hata verir ve migration'da ondan sonra gelen hiçbir şey çalışmaz.",
+      "remediation": "Önce sunucuyu yükseltin ya da komutu kendi sürümünüzün bildiği biçimde yazın."
+    },
     "lock.attach-partition-scan": {
       "title": "Partition eklenirken mevcut satırlar kilit altında okunuyor",
       "description": "ATTACH PARTITION, partition'ın bütün satırlarını ACCESS EXCLUSIVE kilidi altında kontrol eder. Default partition varsa PostgreSQL onun da bütün satırlarını aynı şekilde kontrol eder; yeni partition boş olsa bile.",

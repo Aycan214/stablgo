@@ -7,7 +7,8 @@ license.
 
 | Component | License | Source |
 |---|---|---|
-| libpg_query with the PostgreSQL 17 parser, as `internal/sqlparse/pgwasm/libpg_query_17.wasm` | MIT (go-pgquery), BSD-3-Clause (libpg_query), PostgreSQL License | https://github.com/wasilibs/go-pgquery |
+| libpg_query with the PostgreSQL 18 parser, as `internal/sqlparse/pgwasm/libpg_query_18.wasm` | BSD-3-Clause (libpg_query, upb), PostgreSQL License, MIT (utf8_range, wasi-libc, musl), BSD-2-Clause (xxHash) | https://github.com/pganalyze/pg_query_go |
+| The recipe it is built with, in `internal/sqlparse/pgwasm/build` | MIT | https://github.com/wasilibs/go-pgquery |
 
 The full license texts are in `internal/sqlparse/pgwasm/LICENSES.txt`.
 
@@ -35,7 +36,7 @@ The full license texts are in `internal/sqlparse/pgwasm/LICENSES.txt`.
 | github.com/muesli/ansi | v0.0.0-20230316100256-276c6243b2f6 | MIT |
 | github.com/muesli/cancelreader | v0.2.2 | MIT |
 | github.com/muesli/termenv | v0.16.0 | MIT |
-| github.com/pganalyze/pg_query_go/v6 | v6.2.5 | BSD-3-Clause |
+| github.com/pganalyze/pg_query_go/v18 | v18.1.0 | BSD-3-Clause |
 | github.com/rivo/uniseg | v0.4.7 | MIT |
 | github.com/tetratelabs/wazero | v1.12.0 | Apache-2.0 |
 | github.com/wasilibs/wazero-helpers | v0.0.0-20250123031827-cd30c44769bb | MIT |

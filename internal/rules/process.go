@@ -4,9 +4,10 @@ import (
 	"slices"
 	"strings"
 
-	pg "github.com/pganalyze/pg_query_go/v6"
+	pg "github.com/pganalyze/pg_query_go/v18"
 
 	"github.com/Aycan214/stablgo/internal/i18n"
+	"github.com/Aycan214/stablgo/internal/pgmodel"
 	"github.com/Aycan214/stablgo/internal/scanner"
 	"github.com/Aycan214/stablgo/internal/secrets"
 	"github.com/Aycan214/stablgo/internal/sources"
@@ -87,6 +88,11 @@ func (f *File) checkProcess() {
 			})
 		}
 		return
+	}
+	if f.versionKnown {
+		if n := pgmodel.Newest(f.stmt, f.cat); n.Since > f.version {
+			f.about(needsNewer, n.Name, "", i18n.Tf("%s needs PostgreSQL %d; the migrations run on %d", n.Name, n.Since, f.version), sure(true))
+		}
 	}
 	t := f.stmt.Node.GetTransactionStmt()
 	mode, _ := f.src.ModeAt(f.stmt.Start)
