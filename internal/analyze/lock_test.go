@@ -88,6 +88,8 @@ var lockCases = map[string][]lockCase{
 		{"DROP INDEX CONCURRENTLY IF EXISTS j; CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON orders (user_id)", "concurrent-if-not-exists"},
 		{"CREATE TABLE fresh (a int); CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON fresh (a)", ""},
 		{"CREATE TEMP TABLE tmp (a int); CREATE INDEX i ON tmp (a)", ""},
+		{"CREATE INDEX i ON ONLY unknown_parent (a)", "missing-lock-timeout"},
+		{"CREATE INDEX i ON ONLY orders (status)", "index-not-concurrent"}, // not partitioned, so ONLY changes nothing
 		{"CREATE INDEX IF NOT EXISTS orders_status_idx ON orders (status)", ""},
 		{"DROP INDEX CONCURRENTLY orders_status_idx; CREATE INDEX IF NOT EXISTS orders_status_idx ON orders (status)", "index-not-concurrent"},
 		{"CREATE INDEX IF NOT EXISTS orders_other_idx ON orders (status)", "index-not-concurrent"},

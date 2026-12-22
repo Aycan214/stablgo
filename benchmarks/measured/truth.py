@@ -30,7 +30,7 @@ def order(root):
             if f.endswith('.sql') and not f.endswith('.down.sql') and f != 'down.sql':
                 p = os.path.join(folder, f); out.append(os.path.relpath(p, root).replace('\\', '/'))
     def key(p):  # 9_x before 10_x, as the tools do; timestamps are numbers as well
-        return [(0, int(m.group(1)), part) if (m := re.match(r'[VvUR]?(\d+)', part)) else (1, 0, part) for part in p.split('/')]
+        return [(0, int(m.group(1)), part) if (m := re.match(r'[VvUR]?(\d+)', part)) else (1, 0, part) for part in re.sub(r'(?<=\d)-(?=\d)', '', p).split('/')]  # Diesel: 2024-01-31-120000_x
     return sorted(out, key=key)
 
 def up(text):
@@ -105,14 +105,15 @@ def measure(db, path, text):
             if oid in built: why.append('builds an index')
             if why: r['reasons'].append(f'blocks: {kind} holds {"/".join(sorted(held))} on {table} and {" and ".join(why)}')
     now, after = db.tables(), db.columns()
-    renamed = [f'{v[0]} to {now[o][0]}' for o, v in before.items() if o in now and now[o][0] != v[0]]
+    names = {v[0] for v in now.values()}
+    # a view with the old name in its place keeps the application running
+    renamed = [f'{v[0]} to {now[o][0]}' for o, v in before.items() if o in now and now[o][0] != v[0] and v[0] not in names]
     renamed += [f'{t}.{c} to {after[k][1]}' for k, (t, c, _) in columns.items() if k in after and after[k][1] != c]
     renamed += [f'{v} to {w}' for o, w in db.values().items() if (v := values.get(o, w)) != w]
     if renamed: r['reasons'].append('breaks: renames ' + ', '.join(renamed[:6]))
     need = [f'{t}.{c}' for k, (t, c, required) in after.items() if required and k not in columns and k[0] in before]
     if need: r['reasons'].append('breaks: required ' + ', '.join(need[:6]))
-    names = {v[0] for v in now.values()}
-    gone = [v[0] for o, v in before.items() if o not in now and v[0] not in names]
+    gone = [v[0] for o, v in before.items() if o not in now and (v[2] in 'rp' or v[0] not in names)]
     gone += [f'{t}.{c}' for k, (t, c, _) in columns.items() if k not in after and k[0] in now]
     if gone: r['unclear'].append('drops ' + ', '.join(gone[:6]))
     try: db.c.execute('RESET ALL'); db.c.execute("SET lock_timeout = '10s'"); db.c.execute("SET statement_timeout = '60s'")

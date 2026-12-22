@@ -66,6 +66,7 @@ type Constraint struct {
 	// NOT NULL constraint is on.
 	NotNull []string
 	Columns []string // empty for a CHECK
+	Reads   []string // the columns in the expression of a CHECK
 	// References is the other table of a foreign key, and RefColumns its
 	// columns; empty means its primary key.
 	References string
@@ -89,10 +90,28 @@ type Index struct {
 	CreatedIn  string
 	Unique     bool
 	Columns    []string // "" for an expression
+	Reads      []string // columns in an expression or in WHERE
 	Constraint bool     // it backs a primary key or unique constraint
 	// Plain is a B-tree on whole columns in default order, without WHERE or
 	// INCLUDE. Two plain indexes can be compared by their columns alone.
 	Plain bool
+}
+
+// Follows reports whether PostgreSQL builds the index again when a column gets
+// another type, although the table can stay as it is. It compares old and new
+// only for indexes without WHERE and expressions.
+func (i *Index) Follows(column string) bool {
+	return len(i.Reads) > 0 && (slices.Contains(i.Reads, column) || slices.Contains(i.Columns, column))
+}
+
+// CheckedColumn reports whether a valid CHECK constraint uses the column.
+func (t *Table) CheckedColumn(name string) bool {
+	for _, k := range t.Constraints {
+		if k.Kind == pg.ConstrType_CONSTR_CHECK && k.Valid && k.Enforced && slices.Contains(k.Reads, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Catalog is the schema after the statements applied so far.

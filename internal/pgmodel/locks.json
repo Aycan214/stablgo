@@ -1,5 +1,6 @@
 [
   {"op": "create-index", "role": "table", "lock": "SHARE", "work": "index-build", "doc": "sql-createindex"},
+  {"op": "create-index-parent", "role": "table", "lock": "SHARE", "work": "instant", "note": "ON ONLY a partitioned table, or every partition has the index already", "doc": "ddl-partitioning"},
   {"op": "create-index-concurrently", "role": "table", "lock": "SHARE UPDATE EXCLUSIVE", "work": "index-build", "note": "waits for transactions that use the table; leaves an invalid index when it fails", "doc": "sql-createindex"},
   {"op": "drop-index", "role": "table", "lock": "ACCESS EXCLUSIVE", "work": "instant", "doc": "sql-dropindex"},
   {"op": "drop-index-concurrently", "role": "table", "lock": "SHARE UPDATE EXCLUSIVE", "work": "instant", "doc": "sql-dropindex"},
@@ -20,6 +21,9 @@
   {"op": "alter-table.alter-type-in-place", "role": "table", "lock": "ACCESS EXCLUSIVE", "work": "instant", "doc": "sql-altertable"},
   {"op": "alter-table.alter-type-in-place", "role": "referenced", "lock": "ACCESS EXCLUSIVE", "work": "instant", "note": "foreign keys on the column are made again", "doc": "source: src/backend/commands/tablecmds.c, ATPostAlterTypeCleanup"},
   {"op": "alter-table.alter-type-in-place", "role": "referencing", "lock": "ACCESS EXCLUSIVE", "work": "instant", "note": "foreign keys on the column are made again", "doc": "source: src/backend/commands/tablecmds.c, ATPostAlterTypeCleanup"},
+  {"op": "alter-table.alter-type-recheck", "role": "table", "lock": "ACCESS EXCLUSIVE", "work": "scan", "doc": "sql-altertable"},
+  {"op": "alter-table.alter-type-recheck", "role": "referenced", "lock": "ACCESS EXCLUSIVE", "work": "instant", "note": "foreign keys on the column are made again", "doc": "source: src/backend/commands/tablecmds.c, ATPostAlterTypeCleanup"},
+  {"op": "alter-table.alter-type-recheck", "role": "referencing", "lock": "ACCESS EXCLUSIVE", "work": "instant", "note": "foreign keys on the column are made again", "doc": "source: src/backend/commands/tablecmds.c, ATPostAlterTypeCleanup"},
   {"op": "alter-table.alter-type-reindex", "role": "table", "lock": "ACCESS EXCLUSIVE", "work": "index-build", "doc": "sql-altertable"},
   {"op": "alter-table.alter-type-reindex", "role": "referenced", "lock": "ACCESS EXCLUSIVE", "work": "instant", "note": "foreign keys on the column are made again", "doc": "source: src/backend/commands/tablecmds.c, ATPostAlterTypeCleanup"},
   {"op": "alter-table.alter-type-reindex", "role": "referencing", "lock": "ACCESS EXCLUSIVE", "work": "instant", "note": "foreign keys on the column are made again", "doc": "source: src/backend/commands/tablecmds.c, ATPostAlterTypeCleanup"},

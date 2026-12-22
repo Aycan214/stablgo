@@ -8,7 +8,7 @@ the script that repeats it.
 - While there is no release, the GitHub Action builds stablgo from its source.
 
 Compared with what a real PostgreSQL 17 does with 2,520 migrations of seven public
-projects, file by file. That led to:
+projects, and then with 3,202 more of nine others, file by file. That led to:
 
 - Less than half the time: files are parsed ahead on all processors.
 - `CREATE INDEX IF NOT EXISTS` for an index that an earlier migration has created
@@ -16,6 +16,11 @@ projects, file by file. That led to:
 - `lock.concurrent-if-not-exists` is a note (low) and no longer an alarm, and so is
   a `json` column in a table that is only being created.
 - The fix for `CREATE INDEX IF NOT EXISTS` drops a broken index first.
+- A column type change that keeps the table as it is can still be slow, and stablgo
+  now says so: an index with WHERE or an expression is built again, and a CHECK
+  constraint on the column is checked for all rows. Compared with real servers.
+- `CREATE INDEX … ON ONLY` a partitioned table, and an index that every partition
+  already has, are instant and no finding any more.
 
 PostgreSQL 18 is understood, not only read:
 

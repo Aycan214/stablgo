@@ -131,10 +131,14 @@ func Actions(s sqlparse.Statement, cat *catalog.Catalog, version int) []Action {
 		b.createTable(n.CreateStmt)
 	case *pg.Node_IndexStmt:
 		op := "create-index"
-		if n.IndexStmt.GetConcurrent() {
-			op = "create-index-concurrently"
-		}
 		table := cat.Name(n.IndexStmt.GetRelation())
+		t := cat.TableNamed(table)
+		switch {
+		case n.IndexStmt.GetConcurrent():
+			op = "create-index-concurrently"
+		case !n.IndexStmt.GetRelation().GetInh() && (t.Partitioned || !t.Known), cat.PartitionsIndexed(n.IndexStmt):
+			op = "create-index-parent" // ON ONLY, or the partitions have it already
+		}
 		if n.IndexStmt.GetIfNotExists() && cat.HasIndex(table, n.IndexStmt.GetIdxname()) {
 			break // PostgreSQL sees the name and builds nothing
 		}
@@ -423,7 +427,16 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 	case pg.AlterTableType_AT_AlterColumnType:
 		indexed := slices.ContainsFunc(b.cat.Indexes(name), func(i *catalog.Index) bool { return slices.Contains(i.Columns, cmd.GetName()) })
 		work, reason, unsure := typeChange(t.Columns[cmd.GetName()], cmd.GetDef().GetColumnDef(), cmd.GetName(), indexed)
-		op := map[Work]string{Rewrite: "alter-table.alter-type-rewrite", Build: "alter-table.alter-type-reindex", Instant: "alter-table.alter-type-in-place"}[work]
+		if work == Instant {
+			// What depends on the column is made again even so.
+			follows := func(i *catalog.Index) bool { return i.Follows(cmd.GetName()) }
+			if at := slices.IndexFunc(b.cat.Indexes(name), follows); at >= 0 {
+				work, reason = Build, i18n.Tf("the index %s has WHERE or an expression, so PostgreSQL builds it again", b.cat.Indexes(name)[at].Name)
+			} else if t.CheckedColumn(cmd.GetName()) {
+				work, reason = Scan, i18n.T("a CHECK constraint uses the column, so PostgreSQL checks all rows again")
+			}
+		}
+		op := map[Work]string{Rewrite: "alter-table.alter-type-rewrite", Build: "alter-table.alter-type-reindex", Scan: "alter-table.alter-type-recheck", Instant: "alter-table.alter-type-in-place"}[work]
 		// Foreign keys on both sides are dropped and made again.
 		others := referenced(t, cmd.GetName())
 		for _, other := range b.cat.ReferencedByColumn(name, cmd.GetName(), false) {

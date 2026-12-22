@@ -305,7 +305,7 @@ func (c *Catalog) addConstraint(t *Table, k *pg.Constraint, column []string, fil
 		notNull(cols)
 		return
 	case pg.ConstrType_CONSTR_CHECK:
-		kept.NotNull = notNullColumns(k.GetRawExpr())
+		kept.NotNull, kept.Reads = notNullColumns(k.GetRawExpr()), columnsIn(k.GetRawExpr())
 	case pg.ConstrType_CONSTR_FOREIGN:
 		kept.References, kept.RefColumns = c.Name(k.GetPktable()), Strings(k.GetPkAttrs())
 	case pg.ConstrType_CONSTR_PRIMARY, pg.ConstrType_CONSTR_UNIQUE, pg.ConstrType_CONSTR_EXCLUSION:
@@ -452,12 +452,21 @@ func (c *Catalog) alterTable(s *pg.AlterTableStmt, file string) {
 
 func (c *Catalog) createIndex(s *pg.IndexStmt, file string) {
 	table := c.Name(s.GetRelation())
+	i := newIndex(s, table, file)
+	if s.GetIfNotExists() && c.indexes[i.Name] != nil {
+		return
+	}
+	c.addIndex(i)
+}
+
+func newIndex(s *pg.IndexStmt, table, file string) *Index {
 	schema := table[:strings.IndexByte(table, '.')+1]
-	i := &Index{Table: table, CreatedIn: file, Unique: s.GetUnique()}
+	i := &Index{Table: table, CreatedIn: file, Unique: s.GetUnique(), Reads: columnsIn(s.GetWhereClause())}
 	i.Plain = s.GetAccessMethod() == "btree" && s.GetWhereClause() == nil && len(s.GetIndexIncludingParams()) == 0
 	for _, p := range s.GetIndexParams() {
 		e := p.GetIndexElem()
 		i.Columns = append(i.Columns, e.GetName())
+		i.Reads = append(i.Reads, columnsIn(e.GetExpr())...)
 		i.Plain = i.Plain && e.GetName() != "" && len(e.GetOpclass()) == 0 && len(e.GetCollation()) == 0 &&
 			e.GetOrdering() != pg.SortByDir_SORTBY_DESC && e.GetNullsOrdering() != pg.SortByNulls_SORTBY_NULLS_FIRST
 	}
@@ -473,10 +482,19 @@ func (c *Catalog) createIndex(s *pg.IndexStmt, file string) {
 		name = strings.Join(append(parts, "idx"), "_")
 	}
 	i.Name = schema + name
-	if s.GetIfNotExists() && c.indexes[i.Name] != nil {
-		return
-	}
-	c.addIndex(i)
+	return i
+}
+
+// PartitionsIndexed reports whether every partition of the table already has the
+// index a statement creates. PostgreSQL then takes those and builds nothing.
+func (c *Catalog) PartitionsIndexed(s *pg.IndexStmt) bool {
+	table := c.Name(s.GetRelation())
+	want, parts := newIndex(s, table, ""), c.tablesWhere(func(t *Table) bool { return t.Parent == table })
+	return want.Plain && len(parts) > 0 && !slices.ContainsFunc(parts, func(part string) bool {
+		return !slices.ContainsFunc(c.Indexes(part), func(i *Index) bool {
+			return i.Plain && !i.Constraint && i.Unique == want.Unique && slices.Equal(i.Columns, want.Columns)
+		})
+	})
 }
 
 func (c *Catalog) drop(s *pg.DropStmt) {
@@ -550,6 +568,7 @@ func (c *Catalog) rename(s *pg.RenameStmt) {
 		for _, k := range t.Constraints {
 			swap(k.NotNull)
 			swap(k.Columns)
+			swap(k.Reads)
 		}
 		for _, other := range c.tables {
 			for _, k := range other.Constraints {
@@ -560,6 +579,7 @@ func (c *Catalog) rename(s *pg.RenameStmt) {
 		}
 		for _, i := range c.Indexes(name) {
 			swap(i.Columns)
+			swap(i.Reads)
 		}
 	case pg.ObjectType_OBJECT_TABCONSTRAINT:
 		t := c.touch(name)

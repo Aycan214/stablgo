@@ -50,11 +50,22 @@ CREATE TABLE events (id bigint, at date NOT NULL) PARTITION BY RANGE (at);
 CREATE TABLE events_1 PARTITION OF events FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
 CREATE TABLE events_2 (id bigint, at date NOT NULL);
 CREATE TABLE events_3 (id bigint, at date NOT NULL, CONSTRAINT fits CHECK (at >= '2026-03-01' AND at < '2026-04-01'));
+CREATE TABLE days (id bigint, at date NOT NULL) PARTITION BY RANGE (at);
+CREATE TABLE days_1 PARTITION OF days FOR VALUES FROM ('2026-01-01') TO ('2026-02-01');
+CREATE INDEX days_1_id ON days_1 (id);
+CREATE TABLE vips (code varchar(10) PRIMARY KEY CHECK (length(code) < 100));
+CREATE TABLE vip_orders (code varchar(10) REFERENCES vips CHECK (length(code) < 100));
 CREATE TABLE lines (id bigint, order_id bigint REFERENCES orders (id));
 CREATE TABLE codes (code varchar(10) PRIMARY KEY, label varchar(10));
 CREATE TABLE coded (id bigint, code varchar(10) REFERENCES codes);
 CREATE INDEX coded_code ON coded (code);
 CREATE TABLE kinds (t time(3), z timestamptz(3), bits varbit(8), addr cidr, fixed char(5), list text[], doc json, day date, gap interval);
+CREATE TABLE parts (a varchar(10), b varchar(10), c varchar(10), d varchar(10), e varchar(10), f varchar(10), g varchar(10), state varchar(10), CONSTRAINT d_ok CHECK (length(d) < 100));
+ALTER TABLE parts ADD CONSTRAINT e_ok CHECK (length(e) < 100) NOT VALID;
+CREATE INDEX parts_a ON parts (a) WHERE state = 'open';
+CREATE INDEX parts_b ON parts (lower(b));
+CREATE INDEX parts_c ON parts (c);
+CREATE INDEX parts_g ON parts (g) INCLUDE (f);
 CREATE INDEX child_words ON child USING gin (to_tsvector('simple', c));
 CREATE INDEX child_sum ON child ((a + b));
 CREATE DOMAIN positive AS int CHECK (VALUE > 0);
@@ -80,6 +91,10 @@ INSERT INTO codes SELECT g, g FROM generate_series(1, 1000) g;
 INSERT INTO coded SELECT g, g FROM generate_series(1, 1000) g;
 INSERT INTO users SELECT g, 'a' || g, 'n', 1, 'x', 'n' FROM generate_series(1, 1000) g;
 INSERT INTO orders (id, user_id, buyer_id, total, status, due, code, span) SELECT g, g, g, g, 's', now(), g, int4range(g, g + 1) FROM generate_series(1, 1000) g;
+INSERT INTO days SELECT g, '2026-01-05' FROM generate_series(1, 1000) g;
+INSERT INTO vips SELECT g FROM generate_series(1, 1000) g;
+INSERT INTO vip_orders SELECT g FROM generate_series(1, 1000) g;
+INSERT INTO parts SELECT g, g, g, g, g, g, g, 'open' FROM generate_series(1, 1000) g;
 INSERT INTO plain SELECT g, g, 'c' FROM generate_series(1, 1000) g;
 INSERT INTO child SELECT g, g, 'c' FROM generate_series(1, 1000) g;
 INSERT INTO logs SELECT g, '2026-01-05' FROM generate_series(1, 1000) g;
@@ -160,6 +175,16 @@ var inTransaction = []liveCase{
 	{sql: "ALTER TABLE orders ALTER COLUMN due TYPE timestamp(3)"},
 	{sql: "ALTER TABLE orders ALTER COLUMN due TYPE date"},
 	{sql: "ALTER TABLE kinds ALTER COLUMN t TYPE time"},
+	{sql: "ALTER TABLE parts ALTER COLUMN a TYPE varchar(20)"},
+	{sql: "ALTER TABLE parts ALTER COLUMN b TYPE varchar(20)"},
+	{sql: "ALTER TABLE parts ALTER COLUMN c TYPE varchar(20)"},
+	{sql: "ALTER TABLE parts ALTER COLUMN d TYPE varchar(20)"},
+	{sql: "ALTER TABLE parts ALTER COLUMN e TYPE varchar(20)"},
+	{sql: "ALTER TABLE parts ALTER COLUMN f TYPE varchar(20)"},
+	{sql: "ALTER TABLE parts ALTER COLUMN g TYPE text"},
+	{sql: "ALTER TABLE parts ALTER COLUMN state TYPE text"},
+	{sql: "ALTER TABLE vips ALTER COLUMN code TYPE varchar(20)"},
+	{sql: "ALTER TABLE vip_orders ALTER COLUMN code TYPE varchar(20)"},
 	{sql: "ALTER TABLE kinds ALTER COLUMN t TYPE time(6)"},
 	{sql: "ALTER TABLE kinds ALTER COLUMN t TYPE time(0)"},
 	{sql: "ALTER TABLE kinds ALTER COLUMN z TYPE timestamptz"},
@@ -280,6 +305,9 @@ var inTransaction = []liveCase{
 	{sql: "CREATE TABLE x (d int) INHERITS (plain)"},
 	{sql: "CREATE TABLE x (a bigint REFERENCES users (id), b bigint, FOREIGN KEY (b) REFERENCES orders (id))"},
 	{sql: "CREATE INDEX i ON logs (id)"},
+	{sql: "CREATE INDEX i ON ONLY logs (id)"},
+	{sql: "CREATE INDEX i ON days (id)"},
+	{sql: "CREATE INDEX i ON days (id, at)"},
 	{sql: "ALTER TABLE logs ADD COLUMN x int"},
 	{sql: "ALTER TABLE logs ALTER COLUMN id SET NOT NULL"},
 	{sql: "ALTER TABLE logs ALTER COLUMN id TYPE numeric"},
@@ -570,6 +598,9 @@ func compare(t *testing.T, version int, sql string, effects []Effect, real map[s
 	// model names only the parent.
 	for name, r := range real {
 		parent := "public.logs"
+		if strings.HasPrefix(name, "public.days") {
+			parent = "public.days"
+		}
 		_, named := model[name]
 		p, locked := real[parent]
 		if _, ok := model[parent]; !named && ok && locked && strings.HasPrefix(name, parent+"_") && name != "public.logs_2" && name != "public.logs_3" {

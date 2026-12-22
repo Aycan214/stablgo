@@ -2,6 +2,8 @@
 # Runs the comparison again. Needs Docker, git, Go and Python.
 #
 #   benchmarks/run.sh labelled             the 69 labelled migrations, all 13 tools
+#   benchmarks/run.sh measured [known|first|second] [TOOL...]
+#                                          PostgreSQL 17 says which migrations are dangerous
 #   benchmarks/run.sh projects [TOOL...]   the SQL migrations of seven projects
 #   benchmarks/run.sh code                 TypeScript and JavaScript: stablgo and pgfence
 #   benchmarks/run.sh speed                595 migrations, five times
@@ -34,22 +36,28 @@ clone() { # clone REPOSITORY NAME COMMIT FOLDER: only that folder, at a fixed co
   [ -d "$work/src/$2/$4" ] && return
   git init -q "$work/src/$2"
   git -C "$work/src/$2" config core.longpaths true
-  git -C "$work/src/$2" sparse-checkout set --no-cone "/$4/"
+  git -C "$work/src/$2" sparse-checkout set --no-cone "/$4/" /package-lock.json /pnpm-lock.yaml /yarn.lock
   git -C "$work/src/$2" fetch -q --depth 1 --filter=blob:none "https://github.com/$1.git" "$3"
   git -C "$work/src/$2" -c advice.detachedHead=false checkout -q FETCH_HEAD
 }
 collect() { # collect NAME FOLDER: the files a project really runs, without the "down" halves
-  python - "$work/src/$1/$2" "$work/real/$1" <<'PY'
-import os, shutil, sys
-src, out = sys.argv[1:]
+  python - "$work/src/$1/$2" "$work/real/$1" "$work/src/$1" <<'PY'
+import os, re, shutil, sys
+src, out = sys.argv[1:3]
 for folder, _, files in os.walk(src):
     for f in files:
         rel = os.path.relpath(os.path.join(folder, f), src)
-        keep = f.endswith('.sql') and not f.endswith('.down.sql') or f in ('migration_lock.toml', '_journal.json')
+        keep = f.endswith('.sql') and not re.search(r'(^|\.)down\.sql$', f) or f in ('migration_lock.toml', '_journal.json')
         if keep and 'testdata' not in rel:
             to = os.path.join(out, rel.replace(' ', '_'))  # most of the tools get a list of names
             os.makedirs(os.path.dirname(to), exist_ok=True)
-            shutil.copyfile(os.path.join(folder, f), to)
+            text = open(os.path.join(folder, f), 'rb').read()
+            text = re.split(rb'(?m)^--\s*\+goose Down', text)[0]
+            # "squawk-ignore" and the like: the test is about what a tool sees
+            text = re.sub(rb'(?i)\b(squawk|eugene|pgfence|locklint|migrationpilot|migration-guard|stablgo|atlas)([-: ]+)(ignore|disable|nolint)', rb'accepted', text)
+            open(to, 'wb').write(text)
+for f in ('package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'):  # they say which version of Prisma runs the files
+    if os.path.exists(f'{sys.argv[3]}/{f}'): shutil.copyfile(f'{sys.argv[3]}/{f}', f'{out}/{f}')
 PY
 }
 
@@ -61,29 +69,34 @@ labelled() {
   wait
   python score.py "$work/labelled/out" "$work/labelled/cases.json" -v
 }
-sql_projects="calcom langfuse documenso coder lobechat mattermost supabase"
 fetch() {
-  while read -r repository name commit folder; do
-    clone "$repository" "$name" "$commit" "$folder"
-    [ -d "$work/real/$name" ] || collect "$name" "$folder"
-  done <<'LIST'
-calcom/cal.com calcom ae027bb70e694e2d2c44569f398d6cbcee0389b1 packages/prisma/migrations
-langfuse/langfuse langfuse 81d8f1a8f1ce6abc662c46ad8d706c47f40f0991 packages/shared/prisma/migrations
-documenso/documenso documenso 9ffe6f6dddc080e511b3dfac22e9de7f7d1f28b5 packages/prisma/migrations
-coder/coder coder e6d67b2e767ed1d334293de911c19a9302ab7d28 coderd/database/migrations
-lobehub/lobe-chat lobechat 0d85fb60de234c3cf84415102e648088ad3031e8 packages/database/migrations
-mattermost/mattermost mattermost ce3ae467bf9b8bc403226f4570d538c9cf0c71cb server/channels/db/migrations
-supabase/supabase supabase 5b7b08442cf0a3cfad7befe35df6f16dc01fed3f supabase/migrations
-LIST
+  while read -r set repository name commit folder; do
+    [ "$set" = "${1:-known}" ] || continue
+    (clone "$repository" "$name" "$commit" "$folder" && { [ -d "$work/real/$name" ] || collect "$name" "$folder"; }) &
+  done < projects.txt
+  wait
 }
+names() { awk -v set="$1" '$1 == set { print $3 }' projects.txt; }
 projects() {
   fetch
   for t in "${@:-stablgo}"; do
-    for p in $sql_projects; do
+    for p in $(names known); do
       box "$t" -v "$work/real:/real:ro" -v "$work/projects:/out" "$(image "$t")" /kit/projects.sh "$t" "$p"
     done
   done
   python score_projects.py "$work/projects"
+}
+measured() {
+  local set=${1:-second}; shift || true
+  fetch "$set"
+  docker build -q --platform linux/amd64 -t stablgo-bench-truth - < docker/truth.Dockerfile >/dev/null
+  sh measured/truth.sh "$work" $(names "$set")
+  for t in ${@:-$node $python $go}; do
+    box "$t" -v "$work/real:/real:ro" -v "$work/projects:/out" "$(image "$t")" -c "for p in $(names "$set" | tr '\n' ' '); do sh /kit/projects.sh $t \$p; done" &
+    while [ "$(jobs -rp | wc -l)" -ge 4 ]; do sleep 1; done
+  done
+  wait
+  PYTHONPATH=. python measured/score.py "$work/projects" "$work/truth" $(names "$set")
 }
 speed() {
   fetch
@@ -106,6 +119,6 @@ LIST
 
 what=${1:-}; shift || true
 case "$what" in
-  labelled|projects|code|speed) build; "$what" "$@" ;;
-  *) sed -n '2,10p' run.sh; exit 2 ;;
+  labelled|measured|projects|code|speed) build; "$what" "$@" ;;
+  *) sed -n '2,12p' run.sh; exit 2 ;;
 esac

@@ -8,7 +8,7 @@ from tools import NAMES, NOTE, OUT, POLICY, load
 
 def rel(path, project):
     path = path.replace('\\', '/'); mark = f'real/{project}/'; i = path.find(mark)
-    return path[i + len(mark):] if i >= 0 else path.removeprefix('./')
+    return (path[i + len(mark):] if i >= 0 else path.removeprefix('./')).replace('@', '/')  # see projects.sh
 def files_of(tool, p):
     """{file: rules}, or None if the tool gave nothing for the project."""
     base, out = f'{OUT}/{tool}/{p}', collections.defaultdict(set)
@@ -19,7 +19,8 @@ def files_of(tool, p):
     try: j = json.loads(text)
     except Exception: j = None
     if tool == 'pgrubic':
-        for path, code in re.findall(r'(?m)^(\S+\.sql):\d+:\d+:\s*(?:\x1b\[[\d;]*m)*([A-Z]{2}\d{3})', text): add(path, code, '')
+        plain = re.sub(r'\x1b\]8;;[^\x1b\n]*|\x1b\[[\d;]*m', '', text)
+        for path, code in re.findall(r'(?m)^(\S+\.sql):\d+:\d+:\s*([A-Z]{2}\d{3})', plain): add(path, code, '')
         return out
     if tool == 'pml':
         for q in glob.glob(base + '.d/**/*.sarif', recursive=True):

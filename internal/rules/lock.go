@@ -109,7 +109,7 @@ func (f *File) checkAction(a pgmodel.Action) {
 		flag(primaryKeyWithoutIndex, f.fixPrimaryKey(a))
 	case "alter-table.add-exclusion":
 		flag(exclusionConstraint, nil)
-	case "alter-table.alter-type-rewrite", "alter-table.alter-type-reindex":
+	case "alter-table.alter-type-rewrite", "alter-table.alter-type-reindex", "alter-table.alter-type-recheck":
 		flag(typeChangeRewrite, nil)
 	case "alter-table.add-column-rewrite":
 		if hasDefault(a.Cmd.GetDef().GetColumnDef()) {
