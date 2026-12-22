@@ -45,6 +45,9 @@ func volatileCall(expr *pg.Node, cat *catalog.Catalog) (name string, unsure bool
 			return
 		}
 		fn := parts[len(parts)-1]
+		if len(call.GetArgs()) == 1 && cat.EnumCreatedIn(call.GetFuncname()) != "" {
+			return // "Status"('open') is a cast
+		}
 		isVolatile, known := cat.FunctionVolatile(fn)
 		switch {
 		case volatileFuncs[fn] || known && isVolatile:

@@ -2,7 +2,7 @@
 # Runs the comparison again. Needs Docker, git, Go and Python.
 #
 #   benchmarks/run.sh labelled             the 69 labelled migrations, all 13 tools
-#   benchmarks/run.sh measured [known|first|second] [TOOL...]
+#   benchmarks/run.sh measured [first|second|third] [TOOL...]
 #                                          PostgreSQL 17 says which migrations are dangerous
 #   benchmarks/run.sh projects [TOOL...]   the SQL migrations of seven projects
 #   benchmarks/run.sh code                 TypeScript and JavaScript: stablgo and pgfence
@@ -70,7 +70,7 @@ labelled() {
   python score.py "$work/labelled/out" "$work/labelled/cases.json" -v
 }
 fetch() {
-  while read -r set repository name commit folder; do
+  while read -r set repository name commit folder _; do
     [ "$set" = "${1:-known}" ] || continue
     (clone "$repository" "$name" "$commit" "$folder" && { [ -d "$work/real/$name" ] || collect "$name" "$folder"; }) &
   done < projects.txt
@@ -87,7 +87,7 @@ projects() {
   python score_projects.py "$work/projects"
 }
 measured() {
-  local set=${1:-second}; shift || true
+  local set=${1:-third}; shift || true
   fetch "$set"
   docker build -q --platform linux/amd64 -t stablgo-bench-truth - < docker/truth.Dockerfile >/dev/null
   sh measured/truth.sh "$work" $(names "$set")

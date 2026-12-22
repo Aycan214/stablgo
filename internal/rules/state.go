@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/Aycan214/stablgo/internal/catalog"
+	"github.com/Aycan214/stablgo/internal/sources"
 	"github.com/Aycan214/stablgo/internal/sqlparse"
 )
 
@@ -58,8 +59,12 @@ func (f *File) track() {
 	case *pg.Node_TransactionStmt:
 		switch n.TransactionStmt.GetKind() {
 		case pg.TransactionStmtKind_TRANS_STMT_BEGIN, pg.TransactionStmtKind_TRANS_STMT_START:
-			f.explicit, f.began = true, f.index
+			f.explicit, f.began, f.nested = true, f.index, f.toolsTransaction()
 		case pg.TransactionStmtKind_TRANS_STMT_COMMIT, pg.TransactionStmtKind_TRANS_STMT_ROLLBACK, pg.TransactionStmtKind_TRANS_STMT_PREPARE:
+			// Drizzle sends one statement after the other, so what follows is on
+			// its own. The others send the file as a whole, and PostgreSQL puts
+			// the rest of it into a transaction again.
+			f.left = f.left || (!f.explicit || f.nested) && f.src.Tool == "drizzle"
 			f.endTransaction()
 		}
 	case *pg.Node_VariableSetStmt:
@@ -97,6 +102,12 @@ func (f *File) track() {
 			}
 		}
 	}
+}
+
+// toolsTransaction reports whether the tool's own transaction is still open.
+func (f *File) toolsTransaction() bool {
+	mode, _ := f.src.ModeAt(f.stmt.Start)
+	return mode == sources.TxFile && !f.left
 }
 
 func (f *File) endTransaction() {

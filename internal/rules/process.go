@@ -106,8 +106,29 @@ func (f *File) checkProcess() {
 	switch t.GetKind() {
 	case pg.TransactionStmtKind_TRANS_STMT_BEGIN, pg.TransactionStmtKind_TRANS_STMT_START, pg.TransactionStmtKind_TRANS_STMT_COMMIT, pg.TransactionStmtKind_TRANS_STMT_ROLLBACK:
 		f.reportedNesting = true
-		f.about(transactionNesting, f.src.Tool, "", i18n.Tf("%s runs this file in a transaction", sources.ToolName(f.src.Tool)), sure(f.src.Tool != "drizzle"))
+		f.about(transactionNesting, f.src.Tool, "", i18n.Tf("%s runs this file in a transaction", sources.ToolName(f.src.Tool)), func(x *scanner.Finding) {
+			sure(f.src.Tool != "drizzle")(x)
+			if f.harmlessNesting() {
+				x.Severity = scanner.SeverityLow
+			}
+		})
 	}
+}
+
+// harmlessNesting reports whether BEGIN or COMMIT do no damage here: a BEGIN that
+// the file never ends is only a warning of the server, and a COMMIT is the one
+// way out of Drizzle's transaction for what can't run inside it.
+func (f *File) harmlessNesting() bool {
+	ends, outside := false, false
+	for _, s := range f.parsed.Statements[f.index:] {
+		switch s.Node.GetTransactionStmt().GetKind() {
+		case pg.TransactionStmtKind_TRANS_STMT_COMMIT, pg.TransactionStmtKind_TRANS_STMT_ROLLBACK:
+			ends = true
+		}
+		n := s.Node
+		outside = outside || ends && (n.GetIndexStmt().GetConcurrent() || n.GetDropStmt().GetConcurrent() || n.GetReindexStmt() != nil || n.GetVacuumStmt() != nil)
+	}
+	return !ends || outside && f.src.Tool == "drizzle"
 }
 
 // Finish returns the findings that only show when the file has ended.

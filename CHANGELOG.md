@@ -25,6 +25,10 @@ projects, and then with 3,202 more of nine others, file by file. That led to:
   constraint on the column is checked for all rows. Compared with real servers.
 - `CREATE INDEX … ON ONLY` a partitioned table, and an index that every partition
   already has, are instant and no finding any more.
+- A file that leaves Drizzle's transaction with `COMMIT` may build indexes
+  concurrently; stablgo warned of every one of them. `BEGIN` and `COMMIT` that do
+  no harm there are a note.
+- `DEFAULT "Status"('open')` on an enum column is a cast and rewrites nothing.
 
 PostgreSQL 18 is understood, not only read:
 

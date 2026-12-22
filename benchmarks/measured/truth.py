@@ -1,4 +1,4 @@
-"""Asks PostgreSQL which migrations are dangerous: truth.py FOLDER OUT.json
+"""Asks PostgreSQL which migrations are dangerous: truth.py FOLDER OUT.json RUNNER
 
 Runs the migrations of a project one after the other on an empty database. For
 each statement the server says which locks it took, which tables it read from
@@ -14,7 +14,17 @@ A file is DANGEROUS when, for a table that existed before the file,
 It is SAFE when all of its statements ran and none of this happened. It is left
 out (UNCLEAR) when a statement failed here, or when the answer depends on the data
 or on whom you ask: UPDATE and DELETE with WHERE, DO blocks, which often look first
-whether there is anything to do, and whatever is dropped.
+whether there is anything to do, whatever is dropped, and json columns, which break
+only queries that compare them (strong_migrations warns of that).
+
+The statements run one by one here. RUNNER says how the project's tool sends them:
+  single    one by one (Prisma since 7.4, goose, the Supabase CLI)
+  drizzle   one by one inside a transaction
+  together  the whole file at once (Prisma up to 7.3, golang-migrate, Morph)
+  whole     the whole file at once, in a transaction unless the file says no (sqlx, Diesel)
+If PostgreSQL would refuse the file that way (CONCURRENTLY next to another
+statement, or a new enum value that is used at once), it is left out as well:
+somebody has to run it by hand.
 """
 import json, os, re, sys
 import pglast, psycopg
@@ -59,13 +69,24 @@ def alone(s):
     """Statements that PostgreSQL refuses inside a transaction."""
     return getattr(s, 'concurrent', False) or isinstance(s, (ast.VacuumStmt, ast.CreatedbStmt, ast.DropdbStmt, ast.AlterSystemStmt)) or isinstance(s, ast.ReindexStmt) and any(p.defname == 'concurrently' for p in s.params or ())
 
+def refused(runner, stmts, texts):
+    """Whether PostgreSQL refuses the file the way the tool sends it."""
+    inside, new = runner == 'drizzle' or runner != 'single' and len(stmts) > 1, []
+    for st, sql in zip(stmts, texts):
+        s = st.stmt
+        if runner == 'drizzle' and isinstance(s, ast.TransactionStmt): inside = s.kind.name in ('TRANS_STMT_BEGIN', 'TRANS_STMT_START')
+        if inside and (alone(s) or any(f"'{v}'" in sql for v in new)): return True
+        if isinstance(s, ast.AlterEnumStmt) and s.newVal and not s.oldVal: new.append(s.newVal)
+    return False
+
 def name(rv): return (rv.schemaname + '.' if rv.schemaname else '') + rv.relname
 
-def measure(db, path, text):
+def measure(db, path, text, runner):
     r = {'file': path, 'reasons': [], 'unclear': [], 'failed': []}
     text = up(text)
     try: stmts, texts = pglast.parse_sql(text), pglast.split(text)
     except Exception as e: r['failed'].append('does not parse: ' + str(e)[:150]); return r
+    if refused(runner, stmts, texts): r['unclear'].append(f'refused when it is sent as "{runner}"')
     before, columns, values = db.tables(), db.columns(), db.values()
     names = {v[0] for v in before.values()}
     known = lambda rv: any(n == rv.relname or n.endswith('.' + rv.relname) for n in names) if not rv.schemaname else name(rv) in names
@@ -80,6 +101,7 @@ def measure(db, path, text):
         if isinstance(s, ast.DoStmt): r['unclear'].append('DO block')
         for c in getattr(s, 'cmds', None) or () if isinstance(s, ast.AlterTableStmt) and known(s.relation) else ():
             T = enums.AlterTableType
+            if c.subtype == T.AT_AddColumn and c.def_.typeName.names[-1].sval == 'json': r['unclear'].append('ADD COLUMN json')
             if c.subtype in (T.AT_DropConstraint, T.AT_DropNotNull) or c.subtype == T.AT_ColumnDefault and c.def_ is None: r['unclear'].append(c.subtype.name)
         try:
             if alone(s) or isinstance(s, ast.VariableSetStmt): db.c.execute(sql); continue
@@ -121,10 +143,10 @@ def measure(db, path, text):
     return r
 
 if __name__ == '__main__':
-    root, out = sys.argv[1:3]
+    root, out, runner = sys.argv[1:4]
     db, res = Server(), []
     for p in order(root):
-        r = measure(db, p, open(os.path.join(root, p), encoding='utf-8-sig', errors='replace').read())
+        r = measure(db, p, open(os.path.join(root, p), encoding='utf-8-sig', errors='replace').read(), runner)
         r['label'] = 'dangerous' if r['reasons'] else 'unclear' if r['unclear'] or r['failed'] else 'safe'
         res.append(r)
     json.dump(res, open(out, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)

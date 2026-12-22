@@ -137,6 +137,7 @@ var lockCases = map[string][]lockCase{
 		{t2 + "ALTER TABLE users ADD COLUMN a uuid NOT NULL DEFAULT gen_random_uuid()", "volatile-default-rewrite"},
 		{t2 + "ALTER TABLE users ADD COLUMN a int DEFAULT steady()", ""},
 		{t2 + "ALTER TABLE users ADD COLUMN a int DEFAULT shaky()", "volatile-default-rewrite"},
+		{t2 + "CREATE TYPE \"Kind\" AS ENUM ('a'); ALTER TABLE users ADD COLUMN a \"Kind\" NOT NULL DEFAULT \"Kind\"('a')", ""},
 		{t2 + "ALTER TABLE users ADD COLUMN a bigserial", "generated-or-identity-rewrite"},
 		{t2 + "ALTER TABLE users ADD COLUMN a bigint GENERATED ALWAYS AS IDENTITY", "generated-or-identity-rewrite"},
 		{t2 + "ALTER TABLE users ADD COLUMN a int GENERATED ALWAYS AS (age * 2) STORED", "generated-or-identity-rewrite"},

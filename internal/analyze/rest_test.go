@@ -233,6 +233,33 @@ func TestTransactionNesting(t *testing.T) {
 	}
 }
 
+// Drizzle opens a transaction for everything, and a COMMIT is the way out of it.
+func TestLeavingTheToolsTransaction(t *testing.T) {
+	const index = "CREATE INDEX CONCURRENTLY i ON orders (user_id);"
+	for _, c := range []struct{ tool, sql, want string }{
+		{"drizzle", index, "lock.concurrent-in-transaction"},
+		{"drizzle", "COMMIT;" + index, "process.transaction-nesting low"},
+		{"drizzle", "BEGIN; SELECT 1; COMMIT;" + index, "process.transaction-nesting low"},
+		{"drizzle", "COMMIT; BEGIN;" + index + "COMMIT", "lock.concurrent-in-transaction process.transaction-nesting low"},
+		{"drizzle", "BEGIN; SELECT 1; COMMIT", "process.transaction-nesting"},
+		{"drizzle", "BEGIN; SELECT 1", "process.transaction-nesting low"},
+		{"diesel", "COMMIT;" + index, "lock.concurrent-in-transaction process.transaction-nesting"}, // the file is sent as a whole
+	} {
+		var got []string
+		for _, f := range checkSQL(t, c.tool, sources.TxFile, "", c.sql) {
+			if f.RuleID == "process.transaction-nesting" || f.RuleID == "lock.concurrent-in-transaction" {
+				got = append(got, f.RuleID)
+				if f.Severity == scanner.SeverityLow {
+					got = append(got, "low")
+				}
+			}
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: %s\n  got  %q\n  want %q", c.tool, c.sql, got, c.want)
+		}
+	}
+}
+
 func TestOptInRules(t *testing.T) {
 	set := sources.Set{Files: []sources.File{{Path: "1.sql", SQL: "CREATE TABLE t (" + pk + ", a varchar(20));"}}}
 	for _, c := range []struct {

@@ -83,6 +83,8 @@ type File struct {
 	lockTimeout      timeout
 	statementTimeout timeout
 	set              map[string]bool // every setting that was set so far
+	nested           bool            // the file's BEGIN stands inside the tool's transaction
+	left             bool            // a COMMIT of the file has ended the tool's transaction
 
 	own    []Own    // the project's rules
 	wanted []string // the settings it asks for
@@ -156,6 +158,8 @@ func (f *File) transaction() (in bool, certain bool) {
 	switch {
 	case f.explicit:
 		return true, true
+	case mode == sources.TxFile && f.left:
+		return false, true
 	case mode == sources.TxFile:
 		// Drizzle's behavior is known from its source, not documented.
 		return true, f.src.Tool != "drizzle"
