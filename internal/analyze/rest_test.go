@@ -325,3 +325,22 @@ func TestFileNames(t *testing.T) {
 		t.Errorf("prisma: %q", got)
 	}
 }
+
+// A json column breaks queries that compare rows. Nobody has such a query on a
+// table that is only being created.
+func TestJSONInNewTable(t *testing.T) {
+	for sql, want := range map[string]scanner.Severity{
+		"CREATE TABLE fresh (id bigint PRIMARY KEY, a json)": scanner.SeverityLow,
+		"ALTER TABLE users ADD COLUMN a json":                scanner.SeverityMedium,
+	} {
+		var got []scanner.Severity
+		for _, f := range checkSQL(t, "sql", sources.TxFile, "17", sql) {
+			if f.RuleID == "perf.json-not-jsonb" {
+				got = append(got, f.Severity)
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %v, want %s", sql, got, want)
+		}
+	}
+}

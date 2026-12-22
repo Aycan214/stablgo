@@ -177,6 +177,13 @@ func (c *Catalog) TableNamed(name string) *Table {
 // created it.
 func (c *Catalog) Index(name string) *Index { return c.indexes[name] }
 
+// HasIndex reports whether a migration has created an index with this name in the
+// table's schema.
+func (c *Catalog) HasIndex(table, name string) bool {
+	schema, _, _ := strings.Cut(table, ".")
+	return name != "" && c.indexes[schema+"."+name] != nil
+}
+
 func (c *Catalog) addIndex(i *Index) {
 	c.dropIndex(i.Name)
 	c.indexes[i.Name] = i

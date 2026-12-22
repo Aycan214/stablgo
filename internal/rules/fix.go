@@ -148,7 +148,22 @@ func (f *File) fixIndex() *scanner.Fix {
 	if s.GetAccessMethod() == "btree" && !strings.Contains(strings.ToLower(f.stmt.Text), "using") {
 		s.AccessMethod = "" // the parser filled in the default; leave it out again
 	}
+	if s.GetIfNotExists() {
+		return f.fixIfNotExists(node)
+	}
 	return f.fix("safe", true, f.outside(), node)
+}
+
+// fixIfNotExists drops the index before a concurrent build. IF NOT EXISTS would
+// keep the broken one that a build which failed has left behind.
+func (f *File) fixIfNotExists(create *pg.Node) *scanner.Fix {
+	s := create.GetIndexStmt()
+	s.IfNotExists = false
+	name := quote(s.GetIdxname())
+	if schema := s.GetRelation().GetSchemaname(); schema != "" {
+		name = quote(schema) + "." + name
+	}
+	return f.fix("review", true, f.outside(), "DROP INDEX CONCURRENTLY IF EXISTS "+name, create)
 }
 
 func (f *File) fixDropIndex(a pgmodel.Action) *scanner.Fix {

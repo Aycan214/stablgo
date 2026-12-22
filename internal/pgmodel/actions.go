@@ -134,7 +134,11 @@ func Actions(s sqlparse.Statement, cat *catalog.Catalog, version int) []Action {
 		if n.IndexStmt.GetConcurrent() {
 			op = "create-index-concurrently"
 		}
-		b.add(op, cat.Name(n.IndexStmt.GetRelation())).Name = n.IndexStmt.GetIdxname()
+		table := cat.Name(n.IndexStmt.GetRelation())
+		if n.IndexStmt.GetIfNotExists() && cat.HasIndex(table, n.IndexStmt.GetIdxname()) {
+			break // PostgreSQL sees the name and builds nothing
+		}
+		b.add(op, table).Name = n.IndexStmt.GetIdxname()
 	case *pg.Node_DropStmt:
 		b.drop(n.DropStmt)
 	case *pg.Node_ReindexStmt:

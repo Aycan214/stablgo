@@ -55,7 +55,7 @@ func (f *File) newColumns() []newColumn {
 func (f *File) checkDesign() {
 	columns := f.newColumns()
 	// One finding per statement and rule, however many columns it is about.
-	group := func(rule scanner.Rule, match func(newColumn) bool) {
+	group := func(rule scanner.Rule, match func(newColumn) bool, change ...func(*scanner.Finding)) {
 		var hits []string
 		for _, c := range columns {
 			if match(c) {
@@ -63,7 +63,11 @@ func (f *File) checkDesign() {
 			}
 		}
 		if len(hits) > 0 {
-			f.about(rule, columns[0].table, strings.Join(hits, ", "), columns[0].table+": "+some(hits), nil)
+			f.about(rule, columns[0].table, strings.Join(hits, ", "), columns[0].table+": "+some(hits), func(x *scanner.Finding) {
+				for _, c := range change {
+					c(x)
+				}
+			})
 		}
 	}
 	group(preferTimestamptz, func(c newColumn) bool { return c.typ.Name == "timestamp" })
@@ -71,7 +75,11 @@ func (f *File) checkDesign() {
 	group(preferText, func(c newColumn) bool { return c.typ.Name == "varchar" && len(c.typ.Mods) > 0 })
 	group(banChar, func(c newColumn) bool { return c.typ.Name == "bpchar" })
 	group(moneyType, func(c newColumn) bool { return c.typ.Name == "money" })
-	group(jsonNotJsonb, func(c newColumn) bool { return c.typ.Name == "json" })
+	group(jsonNotJsonb, func(c newColumn) bool { return c.typ.Name == "json" }, func(x *scanner.Finding) {
+		if f.stmt.Node.GetCreateStmt() != nil {
+			x.Severity = scanner.SeverityLow // no query that could fail reads a new table
+		}
+	})
 	f.checkKeyType(columns)
 	f.checkNames()
 

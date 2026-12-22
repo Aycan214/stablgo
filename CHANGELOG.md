@@ -7,6 +7,16 @@ the script that repeats it.
 
 - While there is no release, the GitHub Action builds stablgo from its source.
 
+Compared with what a real PostgreSQL 17 does with 2,520 migrations of seven public
+projects, file by file. That led to:
+
+- Less than half the time: files are parsed ahead on all processors.
+- `CREATE INDEX IF NOT EXISTS` for an index that an earlier migration has created
+  is no finding any more.
+- `lock.concurrent-if-not-exists` is a note (low) and no longer an alarm, and so is
+  a `json` column in a table that is only being created.
+- The fix for `CREATE INDEX IF NOT EXISTS` drops a broken index first.
+
 PostgreSQL 18 is understood, not only read:
 
 - Virtual generated columns, NOT NULL constraints that are added as NOT VALID,

@@ -181,15 +181,7 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 		})
 	}
 	if s := f.stmt.Node.GetIndexStmt(); s.GetIfNotExists() && f.busy(a.Object()) && !f.dropsFirst(s) {
-		f.report(concurrentIfNotExists, a, f.fullName([]string{s.GetIdxname()}), func(x *scanner.Finding) {
-			create := f.clone()
-			create.GetIndexStmt().IfNotExists = false
-			name := quote(s.GetIdxname())
-			if schema := s.GetRelation().GetSchemaname(); schema != "" {
-				name = quote(schema) + "." + name
-			}
-			x.Fix = f.fix("review", true, f.outside(), "DROP INDEX CONCURRENTLY IF EXISTS "+name, create)
-		})
+		f.report(concurrentIfNotExists, a, f.fullName([]string{s.GetIdxname()}), func(x *scanner.Finding) { x.Fix = f.fixIfNotExists(f.clone()) })
 	}
 	if a.Op == "repack-concurrently" {
 		f.checkRepack(a, "")

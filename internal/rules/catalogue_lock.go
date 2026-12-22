@@ -111,7 +111,7 @@ var (
 		"Set a short lock_timeout first. The migration then fails fast instead of blocking everyone, and can be run again.",
 		"runtime-config-client.html#GUC-LOCK-TIMEOUT", []string{"lock-queue"},
 		ids{"squawk": "require-lock-timeout", "eugene": "E9", "migrationpilot": "MP004"})
-	concurrentIfNotExists = lock("concurrent-if-not-exists", scanner.SeverityMedium,
+	concurrentIfNotExists = lock("concurrent-if-not-exists", scanner.SeverityLow,
 		"IF NOT EXISTS can keep a broken index",
 		"If a concurrent build fails, it leaves an invalid index with this name behind. When the migration runs again, IF NOT EXISTS sees the name, skips the build and the migration counts as done. Queries never use the broken index, a UNIQUE one guarantees nothing, and every write still pays for it.",
 		"Drop the index first with DROP INDEX CONCURRENTLY IF EXISTS, then create it without IF NOT EXISTS. If you build it in production by hand before the deploy, IF NOT EXISTS is right: check that the index is valid and accept the finding.",
