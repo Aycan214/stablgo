@@ -120,8 +120,12 @@ func (f *File) checkAction(a pgmodel.Action) {
 		f.checkRepack(a, evidence)
 	case "refresh-matview":
 		flag(refreshMatview, f.fixRefresh())
-	case "alter-table.attach-partition":
+	case "alter-table.attach-partition", "alter-table.attach-partition-proven", "create-partition":
 		if i := slices.IndexFunc(a.Effects, func(e pgmodel.Effect) bool { return e.Work == pgmodel.Scan && f.busy(e.Object) }); i >= 0 {
+			a.Unsure = ""
+			if f.cat.TableNamed(a.Effects[i].Object).Checked() {
+				a.Unsure = i18n.T("the scan is skipped only if the CHECK constraint matches the partition's bounds")
+			}
 			f.report(attachPartitionScan, a, wait(a.Effects[i]), func(x *scanner.Finding) { x.Object, x.Lock = a.Effects[i].Object, a.Effects[i].Lock.String() })
 		}
 	case "alter-table.detach-partition":

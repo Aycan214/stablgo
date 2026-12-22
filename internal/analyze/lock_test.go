@@ -343,6 +343,19 @@ func TestDynamicSQL(t *testing.T) {
 	}
 }
 
+// A new partition makes PostgreSQL read the whole default partition.
+func TestNewPartitionScansDefault(t *testing.T) {
+	schema := base + "CREATE TABLE logs_rest PARTITION OF logs DEFAULT;"
+	f := onlyLocks(checkOn(t, schema, "sql", "", "", t2+"CREATE TABLE logs_9 PARTITION OF logs FOR VALUES FROM ('2027-01-01') TO ('2027-02-01')"))
+	if len(f) != 1 || f[0].RuleID != "lock.attach-partition-scan" || f[0].Object != "public.logs_rest" || f[0].NeedsReview() {
+		t.Errorf("%+v", f)
+	}
+	// Without a default partition nothing is read.
+	if f := onlyLocks(checkSQL(t, "sql", "", "", t2+"CREATE TABLE logs_9 PARTITION OF logs FOR VALUES FROM ('2027-01-01') TO ('2027-02-01')")); len(f) != 0 {
+		t.Errorf("%+v", f)
+	}
+}
+
 // A DO block with one fixed command is checked like the command itself.
 func TestSingleCommandBlock(t *testing.T) {
 	const fk = "ALTER TABLE orders ADD CONSTRAINT c FOREIGN KEY (user_id) REFERENCES users (id)"

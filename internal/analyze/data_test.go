@@ -123,6 +123,12 @@ var dataCases = map[string][]dataCase{
 		{"ALTER TABLE items ALTER COLUMN qty DROP DEFAULT", "compat.drop-default-breaks-inserts", "NOT NULL", ""},
 		{"ALTER TABLE items ALTER COLUMN note DROP DEFAULT", "compat.drop-default-breaks-inserts", "store NULL", ""},
 		{"ALTER TABLE items ALTER COLUMN note SET DEFAULT 'y'", "", "", ""},
+		{"ALTER TABLE items ALTER COLUMN sku DROP DEFAULT", "", "", ""}, // it has none
+		{"ALTER TABLE items ALTER COLUMN sku SET DEFAULT 'a'; ALTER TABLE items ALTER COLUMN sku DROP DEFAULT", "compat.drop-default-breaks-inserts", "store NULL", ""},
+		{"ALTER TABLE unknown_table ALTER COLUMN c DROP DEFAULT", "compat.drop-default-breaks-inserts", "lose their value", ""},
+		{"ALTER SCHEMA app RENAME TO app2", "compat.rename-breaks-running-app", "app → app2", ""},
+		{"ALTER SCHEMA app RENAME TO app2; DROP TABLE app2.a", "compat.rename-breaks-running-app data.drop-table", "app → app2", ""},
+		{"CREATE SCHEMA fresh; ALTER SCHEMA fresh RENAME TO fresh2", "", "", ""},
 		{"ALTER TABLE items ALTER COLUMN qty DROP DEFAULT; ALTER TABLE items ALTER COLUMN qty SET DEFAULT 2", "", "", ""},
 		{"ALTER TABLE items ALTER COLUMN qty DROP DEFAULT, ALTER COLUMN qty TYPE bigint, ALTER COLUMN qty SET DEFAULT 2", "", "", ""},
 		{"ALTER TABLE items ALTER COLUMN qty DROP NOT NULL, ALTER COLUMN qty DROP DEFAULT", "compat.drop-default-breaks-inserts", "store NULL", ""},

@@ -101,9 +101,9 @@
       "remediation": "REPACK (CONCURRENTLY) komutunu transaction dışında, primary key'i olan bir tabloda kullanın."
     },
     "lock.attach-partition-scan": {
-      "title": "ATTACH PARTITION bütün partition'ı kilit altında okuyor",
-      "description": "PostgreSQL yeni partition'ın, varsa default partition'ın da bütün satırlarını ACCESS EXCLUSIVE kilidi altında kontrol eder.",
-      "remediation": "Önce partition'ın sınırlarıyla eşleşen bir CHECK kısıtını NOT VALID olarak ekleyip doğrulayın. ATTACH PARTITION o zaman taramayı atlar."
+      "title": "Partition eklenirken mevcut satırlar kilit altında okunuyor",
+      "description": "ATTACH PARTITION, partition'ın bütün satırlarını ACCESS EXCLUSIVE kilidi altında kontrol eder. Default partition varsa PostgreSQL onun da bütün satırlarını aynı şekilde kontrol eder; yeni partition boş olsa bile.",
+      "remediation": "Önce partition'ın sınırlarıyla eşleşen bir CHECK kısıtını NOT VALID olarak ekleyip doğrulayın; PostgreSQL o zaman taramayı atlar. Default partition'daki CHECK ise bu sınırları dışarıda bırakmalıdır."
     },
     "lock.detach-partition-not-concurrent": {
       "title": "CONCURRENTLY olmadan DETACH PARTITION",

@@ -11,6 +11,7 @@ type Row struct {
 	Op string `json:"op"`
 	// Role is the object the lock is on: "table" is the one the command
 	// names, others are pulled in ("referenced", "parent", "partition").
+	// The rows are checked against real servers in postgres_test.go.
 	Role string `json:"role"`
 	Lock Mode   `json:"lock"`
 	Work Work   `json:"work"`

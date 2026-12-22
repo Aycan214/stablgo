@@ -169,6 +169,7 @@
     "every row of %s is deleted": "%s tablosunun bütün satırları siliniyor",
     "every row of %s is updated": "%s tablosunun bütün satırları güncelleniyor",
     "everything in schema %s is deleted": "%s şemasındaki her şey siliniyor",
+    "schema %s → %s": "%s şeması → %s",
     "existing rows of %s have no value for %s": "%s tablosundaki mevcut satırlarda bu kolonun değeri yok: %s",
     "folder or .sql file": "klasör ya da .sql dosyası",
     "foreign key of %s": "%s tablosunun foreign key'i",

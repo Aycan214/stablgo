@@ -30,6 +30,17 @@ type Table struct {
 	ReplicaIndex     bool // REPLICA IDENTITY USING INDEX
 }
 
+// Checked reports whether the table has a valid CHECK constraint, which may
+// spare it a scan.
+func (t *Table) Checked() bool {
+	for _, k := range t.Constraints {
+		if k.Kind == pg.ConstrType_CONSTR_CHECK && k.Valid {
+			return true
+		}
+	}
+	return false
+}
+
 // Column of a table.
 type Column struct {
 	Type    Type

@@ -40,6 +40,14 @@ All 63 rules planned for the first release. A clean folder can be "ready" now.
 - `--base main` checks only what a branch changed.
 
 - `DO` blocks that run one fixed command are checked like the command itself.
+- The lock table was measured on PostgreSQL 12 to 18, and a test compares it
+  with real servers. Locks found that way: dropping a table or a foreign key
+  column also locks the table it points to; `TRUNCATE … CASCADE` locks the
+  tables it empties; a new partition makes PostgreSQL read the whole default
+  partition, which is now reported.
+- `ALTER SCHEMA … RENAME` is reported as breaking the running app.
+- No finding for `DROP DEFAULT` on a column that has no default, nor for type
+  changes such as `timestamp` to `timestamp(6)` that keep every value.
 - PostgreSQL 17's own parser, embedded as WebAssembly: no CGO, no PostgreSQL
   install. The compiled parser is cached, so only the first run is slow.
 - Reads `.sql` files statement by statement. A statement that can't be parsed

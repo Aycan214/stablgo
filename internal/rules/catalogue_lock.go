@@ -124,9 +124,9 @@ var (
 		"Use REPACK (CONCURRENTLY), outside a transaction, on a table with a primary key.",
 		"sql-repack.html", []string{"blocks-reads", "blocks-writes", "rewrite"}, nil)
 	attachPartitionScan = lock("attach-partition-scan", scanner.SeverityMedium,
-		"ATTACH PARTITION reads the whole partition under a lock",
-		"PostgreSQL checks every row of the new partition, and of the default partition if there is one, under an ACCESS EXCLUSIVE lock on them.",
-		"First add a CHECK constraint that matches the partition's bounds as NOT VALID and validate it. ATTACH PARTITION then skips the scan.",
+		"Adding a partition reads existing rows under a lock",
+		"ATTACH PARTITION checks every row of the partition under an ACCESS EXCLUSIVE lock. If there is a default partition, PostgreSQL checks all of its rows the same way, even when the new partition is empty.",
+		"First add a CHECK constraint that matches the partition's bounds as NOT VALID and validate it; PostgreSQL then skips the scan. On the default partition the CHECK has to rule those bounds out.",
 		"sql-altertable.html#SQL-ALTERTABLE-ATTACH-PARTITION", []string{"blocks-reads", "blocks-writes", "scan"},
 		ids{"pg-migration-lint": "PGM005"})
 	detachPartition = lock("detach-partition-not-concurrent", scanner.SeverityMedium,

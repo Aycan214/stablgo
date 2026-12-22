@@ -77,8 +77,16 @@ func sameStorage(a, b catalog.Type) bool {
 			return 0
 		}
 		return wider(0) && scale(a) == scale(b)
-	case "varbit", "timestamp", "timestamptz", "time", "timetz":
+	case "varbit":
 		return wider(0)
+	case "timestamp", "timestamptz", "time", "timetz":
+		digits := func(t catalog.Type) int {
+			if len(t.Mods) == 0 {
+				return 6
+			}
+			return t.Mods[0]
+		}
+		return digits(b) >= digits(a)
 	case "interval":
 		return len(b.Mods) == 0 || equalMods()
 	}

@@ -132,6 +132,9 @@ func (c *Catalog) createTable(s *pg.CreateStmt, file string) {
 			}
 		}
 	}
+	for _, k := range t.Constraints {
+		k.Valid = true // NOT VALID means nothing for a new table
+	}
 }
 
 func (c *Catalog) attach(parent, child *Table, bound *pg.PartitionBoundSpec) {
@@ -391,6 +394,10 @@ func (c *Catalog) drop(s *pg.DropStmt) {
 }
 
 func (c *Catalog) rename(s *pg.RenameStmt) {
+	if s.GetRenameType() == pg.ObjectType_OBJECT_SCHEMA {
+		c.renameSchema(s.GetSubname(), s.GetNewname())
+		return
+	}
 	name := c.Name(s.GetRelation())
 	schema := name[:strings.LastIndexByte(name, '.')+1]
 	switch s.GetRenameType() {
@@ -432,6 +439,33 @@ func (c *Catalog) rename(s *pg.RenameStmt) {
 				k.Index = schema + s.GetNewname()
 				c.renameIndex(i, k.Index)
 			}
+		}
+	}
+}
+
+// renameSchema moves everything in a schema to its new name.
+func (c *Catalog) renameSchema(from, to string) {
+	if file, ok := c.schemas[from]; ok {
+		delete(c.schemas, from)
+		c.schemas[to] = file
+	}
+	prefix := from + "."
+	for _, t := range c.tablesWhere(func(t *Table) bool { return strings.HasPrefix(t.Name, prefix) }) {
+		c.move(t, to+"."+t[len(prefix):])
+	}
+	var indexes []*Index
+	for name, i := range c.indexes {
+		if strings.HasPrefix(name, prefix) {
+			indexes = append(indexes, i)
+		}
+	}
+	for _, i := range indexes {
+		c.renameIndex(i, to+"."+i.Name[len(prefix):])
+	}
+	for name, v := range c.views {
+		if strings.HasPrefix(name, prefix) {
+			delete(c.views, name)
+			c.views[to+"."+name[len(prefix):]] = v
 		}
 	}
 }

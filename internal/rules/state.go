@@ -66,7 +66,7 @@ func (f *File) track() {
 	if in, _ := f.transaction(); in {
 		for _, a := range f.actions {
 			for _, e := range a.Effects {
-				if e.Blocks.Writes && f.busy(e.Object) && a.Unsure == "" {
+				if e.Blocks.Writes && f.busy(e.Object) && (a.Op != "drop-index" || a.Unsure == "") {
 					f.held = append(f.held, heldLock{object: e.Object, mode: e.Lock, line: f.stmt.Line})
 				}
 			}

@@ -55,6 +55,12 @@ func (f *File) inUse(name string) bool {
 }
 
 func (f *File) checkRenameBreaks(s *pg.RenameStmt) {
+	if s.GetRenameType() == pg.ObjectType_OBJECT_SCHEMA {
+		if old := s.GetSubname(); !f.thisDeploy(f.cat.SchemaCreatedIn(old)) {
+			f.about(renameBreaks, old, "", i18n.Tf("schema %s → %s", old, s.GetNewname()), nil)
+		}
+		return
+	}
 	old := f.cat.Name(s.GetRelation())
 	switch s.GetRenameType() {
 	case pg.ObjectType_OBJECT_TABLE, pg.ObjectType_OBJECT_VIEW, pg.ObjectType_OBJECT_MATVIEW:
@@ -112,6 +118,9 @@ func (f *File) checkDropDefault(table, name string) {
 		return
 	}
 	col := f.cat.TableNamed(table).Columns[name]
+	if col != nil && col.Type.Name != "" && !col.Default {
+		return // the migrations show it has no default, so nothing changes
+	}
 	full := table + "." + name
 	required := col != nil && col.NotNull && !f.goesOn(table, func(cmd *pg.AlterTableCmd) bool {
 		return cmd.GetSubtype() == pg.AlterTableType_AT_DropNotNull && cmd.GetName() == name

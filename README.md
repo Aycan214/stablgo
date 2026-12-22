@@ -4,9 +4,9 @@ A preflight check for PostgreSQL migrations, by Larch Studios. It will catch
 the migrations that lock tables, lose data or break the running app before you
 deploy them.
 
-> **Early development.** All rules planned for the first release are in, but
-> they have not been measured against real PostgreSQL servers yet. Don't rely on
-> it alone for a deploy.
+> **Early development.** All rules planned for the first release are in. The
+> locks were measured on PostgreSQL 12 to 18; what it says about 19 comes from
+> the documentation. Don't rely on it alone for a deploy.
 
 ## Try it
 
@@ -64,7 +64,8 @@ HIGH  Index is built without CONCURRENTLY  lock.index-not-concurrent
 
 Every fix goes back through PostgreSQL's parser, and the tests check that it
 doesn't cause the same finding again. The lock table itself is data with a
-source for each row: `internal/pgmodel/locks.json`.
+source for each row, `internal/pgmodel/locks.json`, and a test compares it with
+real servers.
 
 ## Accepting a finding
 

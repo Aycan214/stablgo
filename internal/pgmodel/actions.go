@@ -61,6 +61,49 @@ func (b *builder) add(op, object string, others ...target) *Action {
 	return &b.out[len(b.out)-1]
 }
 
+// addWith adds more objects to an action, each one once.
+func (b *builder) addWith(a *Action, others ...target) *Action {
+	for _, t := range others {
+		if t.object != "" && !slices.ContainsFunc(a.Effects, func(e Effect) bool { return e.Object == t.object }) {
+			a.Effects = append(a.Effects, effect(a.Op, t.role, t.object, b.version))
+		}
+	}
+	return a
+}
+
+// referenced lists the tables that foreign keys on a column point to, or all
+// of the table's when column is empty. Dropping a foreign key removes its
+// triggers there, which needs a lock on them.
+func referenced(t *catalog.Table, column string) []target {
+	var out []target
+	for _, k := range t.Constraints {
+		if k.References != "" && (column == "" || slices.Contains(k.Columns, column)) {
+			out = append(out, target{"referenced", k.References})
+		}
+	}
+	slices.SortFunc(out, func(a, b target) int { return strings.Compare(a.object, b.object) })
+	return out
+}
+
+// referencing lists the tables with a foreign key to a table, and with all set
+// those that point to them in turn.
+func (b *builder) referencing(name string, all bool) []target {
+	var out []target
+	seen := map[string]bool{name: true}
+	for next := []string{name}; len(next) > 0; next = next[1:] {
+		for _, other := range b.cat.ReferencedBy(next[0]) {
+			if !seen[other] {
+				seen[other] = true
+				out = append(out, target{"referencing", other})
+				if all {
+					next = append(next, other)
+				}
+			}
+		}
+	}
+	return out
+}
+
 // addOnly adds an action that locks only a related object.
 func (b *builder) addOnly(op string, t target) *Action {
 	b.out = append(b.out, Action{Op: op, Effects: []Effect{effect(op, t.role, t.object, b.version)}})
@@ -112,7 +155,11 @@ func Actions(s sqlparse.Statement, cat *catalog.Catalog, version int) []Action {
 		b.add(op, cat.Name(n.RefreshMatViewStmt.GetRelation()))
 	case *pg.Node_TruncateStmt:
 		for _, r := range n.TruncateStmt.GetRelations() {
-			b.add("truncate", cat.Name(r.GetRangeVar()))
+			table := cat.Name(r.GetRangeVar())
+			a := b.add("truncate", table)
+			if n.TruncateStmt.GetBehavior() == pg.DropBehavior_DROP_CASCADE {
+				b.addWith(a, b.referencing(table, true)...)
+			}
 		}
 	case *pg.Node_LockStmt:
 		mode := Mode(n.LockStmt.GetMode()) // the parser uses PostgreSQL's numbers
@@ -185,11 +232,12 @@ func (b *builder) createTable(s *pg.CreateStmt) {
 		return
 	}
 	for _, p := range s.GetInhRelations() {
-		op := "inherit"
-		if s.GetPartbound() != nil {
-			op = "create-partition"
+		parent := b.cat.Name(p.GetRangeVar())
+		if s.GetPartbound() == nil {
+			b.addOnly("inherit", target{"parent", parent})
+			continue
 		}
-		b.addOnly(op, target{"parent", b.cat.Name(p.GetRangeVar())})
+		b.addWith(b.addOnly("create-partition", target{"parent", parent}), target{"default partition", b.cat.TableNamed(parent).DefaultPartition})
 	}
 	reference := func(k *pg.Constraint) {
 		if k.GetContype() == pg.ConstrType_CONSTR_FOREIGN && b.cat.Name(k.GetPktable()) != name {
@@ -237,9 +285,16 @@ func (b *builder) drop(s *pg.DropStmt) {
 			}
 		case pg.ObjectType_OBJECT_TABLE, pg.ObjectType_OBJECT_MATVIEW:
 			table := b.name(parts)
-			b.add("drop-table", table)
-			if parent := b.cat.TableNamed(table).Parent; parent != "" {
-				b.addOnly("drop-partition", target{"parent", parent})
+			t := b.cat.TableNamed(table)
+			a := b.addWith(b.add("drop-table", table), referenced(t, "")...)
+			if s.GetBehavior() == pg.DropBehavior_DROP_CASCADE {
+				b.addWith(a, b.referencing(table, false)...)
+			}
+			if t.Parent != "" {
+				a := b.addOnly("drop-partition", target{"parent", t.Parent})
+				if other := b.cat.TableNamed(t.Parent).DefaultPartition; other != table {
+					b.addWith(a, target{"default partition", other})
+				}
 			}
 		case pg.ObjectType_OBJECT_TRIGGER:
 			b.add("drop-trigger", b.name(parts[:max(0, len(parts)-1)]))
@@ -318,7 +373,18 @@ func (b *builder) alterTable(s *pg.AlterTableStmt) {
 	switch s.GetObjtype() {
 	case pg.ObjectType_OBJECT_TABLE, pg.ObjectType_OBJECT_MATVIEW:
 	case pg.ObjectType_OBJECT_INDEX:
-		b.add("alter-index.other", name)
+		for _, node := range s.GetCmds() {
+			op := "alter-index.other"
+			switch cmd := node.GetAlterTableCmd(); cmd.GetSubtype() {
+			case pg.AlterTableType_AT_SetStatistics, pg.AlterTableType_AT_AttachPartition:
+				op = "alter-index.light-options"
+			case pg.AlterTableType_AT_SetRelOptions, pg.AlterTableType_AT_ResetRelOptions:
+				if allLight(cmd) {
+					op = "alter-index.light-options"
+				}
+			}
+			b.add(op, name).Cmd = node.GetAlterTableCmd()
+		}
 		return
 	default:
 		return // views, sequences, foreign tables and types hold no rows here
@@ -343,7 +409,7 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 	case pg.AlterTableType_AT_AddColumn:
 		b.addColumn(t, name, cmd.GetDef().GetColumnDef())
 	case pg.AlterTableType_AT_DropColumn:
-		b.add("alter-table.drop-column", name)
+		b.addWith(b.add("alter-table.drop-column", name), referenced(t, cmd.GetName())...)
 	case pg.AlterTableType_AT_ColumnDefault:
 		b.add("alter-table.set-default", name)
 	case pg.AlterTableType_AT_SetNotNull:
@@ -376,11 +442,9 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 	case pg.AlterTableType_AT_SetStatistics, pg.AlterTableType_AT_SetOptions, pg.AlterTableType_AT_ResetOptions, pg.AlterTableType_AT_ClusterOn, pg.AlterTableType_AT_DropCluster:
 		b.add("alter-table.statistics", name)
 	case pg.AlterTableType_AT_SetRelOptions, pg.AlterTableType_AT_ResetRelOptions:
-		op := "alter-table.light-options"
-		for _, o := range cmd.GetDef().GetList().GetItems() {
-			if !lightOption(o.GetDefElem()) {
-				op = "alter-table.options"
-			}
+		op := "alter-table.options"
+		if allLight(cmd) {
+			op = "alter-table.light-options"
 		}
 		b.add(op, name)
 	case pg.AlterTableType_AT_SetTableSpace, pg.AlterTableType_AT_SetAccessMethod, pg.AlterTableType_AT_SetLogged, pg.AlterTableType_AT_SetUnLogged:
@@ -394,23 +458,18 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 	case pg.AlterTableType_AT_AttachPartition:
 		child := partition()
 		op, unsure := "alter-table.attach-partition", ""
-		if slices.ContainsFunc(constraints(b.cat.TableNamed(child)), func(k *catalog.Constraint) bool {
-			return k.Kind == pg.ConstrType_CONSTR_CHECK && k.Valid
-		}) {
+		if b.cat.TableNamed(child).Checked() {
 			op, unsure = "alter-table.attach-partition-proven", i18n.T("the scan is skipped only if the CHECK constraint matches the partition's bounds")
 		}
-		others := []target{{"partition", child}}
-		if op == "alter-table.attach-partition" {
-			others = append(others, target{"default partition", t.DefaultPartition})
-		}
-		a := b.add(op, name, others...)
+		a := b.add(op, name, target{"partition", child}, target{"default partition", t.DefaultPartition})
 		a.Name, a.Unsure = child, unsure
 	case pg.AlterTableType_AT_DetachPartition:
-		op := "alter-table.detach-partition"
+		op, others := "alter-table.detach-partition", []target{{"partition", partition()}, {"default partition", t.DefaultPartition}}
 		if cmd.GetDef().GetPartitionCmd().GetConcurrent() {
-			op = "alter-table.detach-partition-concurrently"
+			// PostgreSQL refuses it when there is a default partition.
+			op, others = "alter-table.detach-partition-concurrently", others[:1]
 		}
-		b.add(op, name, target{"partition", partition()}).Name = partition()
+		b.addWith(b.add(op, name), others...).Name = partition()
 	case pg.AlterTableType_AT_AddInherit:
 		b.add("alter-table.other", name)
 		b.addOnly("inherit", target{"parent", b.cat.Name(cmd.GetDef().GetRangeVar())})
@@ -419,12 +478,9 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 	}
 }
 
-func constraints(t *catalog.Table) []*catalog.Constraint {
-	var out []*catalog.Constraint
-	for _, k := range t.Constraints {
-		out = append(out, k)
-	}
-	return out
+// allLight reports whether a SET or RESET changes only light options.
+func allLight(cmd *pg.AlterTableCmd) bool {
+	return !slices.ContainsFunc(cmd.GetDef().GetList().GetItems(), func(o *pg.Node) bool { return !lightOption(o.GetDefElem()) })
 }
 
 // lightOption reports whether a storage parameter needs only SHARE UPDATE
@@ -432,7 +488,7 @@ func constraints(t *catalog.Table) []*catalog.Constraint {
 // the planner parameter parallel_workers".
 func lightOption(d *pg.DefElem) bool {
 	name := d.GetDefname()
-	return d.GetDefnamespace() == "toast" || name == "fillfactor" || name == "parallel_workers" ||
+	return d.GetDefnamespace() == "toast" || name == "fillfactor" || name == "deduplicate_items" || name == "parallel_workers" ||
 		strings.HasPrefix(name, "autovacuum_") || strings.HasPrefix(name, "toast") || strings.HasPrefix(name, "vacuum_") || name == "log_autovacuum_min_duration"
 }
 
