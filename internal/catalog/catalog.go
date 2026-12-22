@@ -28,6 +28,9 @@ type Table struct {
 	Constraints      map[string]*Constraint
 	HasPrimaryKey    bool
 	ReplicaIndex     bool // REPLICA IDENTITY USING INDEX
+	RowSecurity      bool // ENABLE ROW LEVEL SECURITY
+	Policies         map[string]bool
+	Grants           map[string]bool // role → granted, or revoked
 }
 
 // Checked reports whether the table has a valid CHECK constraint, which may
@@ -94,16 +97,25 @@ type Index struct {
 
 // Catalog is the schema after the statements applied so far.
 type Catalog struct {
-	tables  map[string]*Table
-	indexes map[string]*Index
-	byTable map[string]map[*Index]bool // the same indexes by their table
-	domains map[string]bool            // whether the domain has constraints
-	// functions maps a function's name to whether it is volatile.
-	functions map[string]bool
+	tables    map[string]*Table
+	indexes   map[string]*Index
+	byTable   map[string]map[*Index]bool // the same indexes by their table
+	domains   map[string]bool            // whether the domain has constraints
+	functions map[string]*Function
 	enums     map[string]string // type name → file that created it
 	schemas   map[string]string // schema → file that created it
 	views     map[string]*view
 	schema    string // where unqualified names go
+}
+
+// Function is a function that the migrations created. Overloads count as one.
+type Function struct {
+	CreatedIn string
+	WrittenIn string // the last CREATE OR REPLACE
+	Volatile  bool
+	Trigger   bool
+	// SearchPath is true when the function sets its own search_path.
+	SearchPath bool
 }
 
 // view is a view and the tables its query reads.
@@ -115,7 +127,7 @@ type view struct {
 // New returns an empty catalog.
 func New() *Catalog {
 	return &Catalog{tables: map[string]*Table{}, indexes: map[string]*Index{}, byTable: map[string]map[*Index]bool{}, domains: map[string]bool{},
-		functions: map[string]bool{}, enums: map[string]string{}, schemas: map[string]string{}, views: map[string]*view{}, schema: "public"}
+		functions: map[string]*Function{}, enums: map[string]string{}, schemas: map[string]string{}, views: map[string]*view{}, schema: "public"}
 }
 
 // StartFile resets what lasts only for one migration's session.
@@ -201,9 +213,14 @@ func (c *Catalog) DomainHasConstraints(t Type) (constrained, known bool) {
 // FunctionVolatile reports whether a function the migrations created is
 // volatile.
 func (c *Catalog) FunctionVolatile(name string) (volatile, known bool) {
-	volatile, known = c.functions[name]
-	return volatile, known
+	if f := c.functions[name]; f != nil {
+		return f.Volatile, true
+	}
+	return false, false
 }
+
+// Function returns a function by its name without the schema, or nil.
+func (c *Catalog) Function(name string) *Function { return c.functions[name] }
 
 // EnumCreatedIn returns the file that created an enum type, or "".
 func (c *Catalog) EnumCreatedIn(names []*pg.Node) string { return c.enums[c.listName(names)] }
@@ -302,7 +319,7 @@ func (c *Catalog) Covers(table string, cols []string) bool {
 }
 
 func newTable(name string) *Table {
-	return &Table{Name: name, Columns: map[string]*Column{}, Constraints: map[string]*Constraint{}}
+	return &Table{Name: name, Columns: map[string]*Column{}, Constraints: map[string]*Constraint{}, Policies: map[string]bool{}, Grants: map[string]bool{}}
 }
 
 // touch returns the stored table, adding an unknown one when needed.

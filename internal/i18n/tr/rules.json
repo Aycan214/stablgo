@@ -334,6 +334,41 @@
       "title": "Komut yalnızca psql'de çalışır",
       "description": "Ters bölüyle başlayan komutlar psql programına aittir, SQL değildir. Migration araçları bunları PostgreSQL'e gönderir ve sözdizimi hatası alır.",
       "remediation": "Komutu kaldırın ya da yaptığı işi SQL olarak yazın. Dahil edilen dosyanın içeriğini doğrudan migration'a koyun."
+    },
+    "lock.concurrent-if-not-exists": {
+      "title": "IF NOT EXISTS bozuk indeksi gizleyebilir",
+      "description": "Eşzamanlı kurulum yarıda kalırsa geride aynı adla geçersiz bir indeks bırakır. Migration yeniden çalışınca IF NOT EXISTS adı görür, kurulumu atlar ve migration tamamlanmış sayılır. Sorgular bozuk indeksi hiç kullanmaz, UNIQUE olanı hiçbir şeyi garanti etmez, her yazma ise bedelini öder.",
+      "remediation": "Önce indeksi DROP INDEX CONCURRENTLY IF EXISTS ile silin, sonra IF NOT EXISTS olmadan oluşturun."
+    },
+    "compat.drop-breaks-running-app": {
+      "title": "Çalışan uygulamanın kullanıyor olabileceği bir view ya da fonksiyon siliniyor",
+      "description": "Veri kaybolmaz, ama deploy sürerken eski kod hâlâ çalışır. View'i ya da fonksiyonu kullanıyorsa sorguları bu andan son eski sunucu kapanana kadar hata verir; geri dönerseniz yine hata verir.",
+      "remediation": "Önce onu kullanmayan kodu yayınlayın, sonraki bir sürümde silin."
+    },
+    "compat.rls-without-policy": {
+      "title": "Politikası olmayan satır güvenliği bütün satırları gizler",
+      "description": "Satır güvenliği (row level security) açık ve politika yoksa SELECT hiçbir şey döndürmez, INSERT hata verir; SELECT'in neden boş döndüğünü söyleyen bir hata da çıkmaz. Bu, tablonun sahibi, süper kullanıcılar ve BYPASSRLS yetkisi olan roller dışında herkes için geçerlidir. Bu yüzden çoğu zaman geliştirme ortamında çalışır, canlıda çalışmaz.",
+      "remediation": "Politikaları aynı transaction içinde, ENABLE ROW LEVEL SECURITY'den önce oluşturun."
+    },
+    "security.rls-disabled": {
+      "title": "Satır güvenliği kapatılıyor",
+      "description": "Politikalar yerinde kalır ama artık hiçbir işe yaramaz. Tabloyu okuyabilen her rol bütün satırları görür, örneğin başka müşterilerinkini.",
+      "remediation": "Açık bırakın. Bütün satırları görmesi gereken işler için tablonun sahibini ya da BYPASSRLS yetkisi olan bir rolü kullanın."
+    },
+    "security.table-without-rls": {
+      "title": "Tablo, uygulamanın açık anahtarına sahip herkese açık",
+      "description": "Supabase, public şemasını bir API ile sunar ve anahtarı, uygulamayı çalıştıran her tarayıcıda ve telefonda bulunur. Satır güvenliği yoksa anon ve authenticated rolleri, kendilerine verilen yetkiyi her satırda kullanabilir.",
+      "remediation": "Aynı migration içinde satır güvenliğini açın ve her kullanıcının görebileceği satırlar için politika ekleyin."
+    },
+    "security.definer-without-search-path": {
+      "title": "SECURITY DEFINER fonksiyonunun kendi search_path'i yok",
+      "description": "Fonksiyon sahibinin yetkileriyle çalışır, ama tabloları ve fonksiyonları çağıranın search_path'inde arar. Nesne oluşturabilen biri (geçici nesneler yeterlidir) kendininkini öne koyup sahibin yetkisiyle kullandırabilir.",
+      "remediation": "Fonksiyona SET search_path ekleyin: yalnızca güvenilen rollerin yazabildiği, gereken şemalar ve en sonda pg_temp."
+    },
+    "security.grant-to-public": {
+      "title": "Tablo yetkisi her role veriliyor",
+      "description": "PUBLIC, sunucudaki her rol demektir: başka uygulamaların rolleri ve sonradan oluşturulacak olanlar da. Yetkiyi daha sonra bir rolden geri almak hiçbir şeyi değiştirmez, çünkü o rol yetkiye PUBLIC üzerinden hâlâ sahiptir.",
+      "remediation": "Yalnızca gereken yetkiyi, ona ihtiyacı olan role verin."
     }
   }
 }

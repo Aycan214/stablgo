@@ -13,7 +13,8 @@ import (
 
 // Changes are the absolute paths of files that a branch changed.
 type Changes struct {
-	All map[string]bool
+	Root string // of the repository
+	All  map[string]bool
 	// Edited holds those that already exist on the base branch.
 	Edited map[string]bool
 }
@@ -45,7 +46,7 @@ func Changed(ctx context.Context, dir, base string) (*Changes, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Changes{All: map[string]bool{}, Edited: map[string]bool{}}
+	out := &Changes{Root: root, All: map[string]bool{}, Edited: map[string]bool{}}
 	add := func(name string, edited bool) {
 		if name != "" {
 			p := filepath.Join(root, filepath.FromSlash(name))

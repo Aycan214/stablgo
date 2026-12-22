@@ -53,10 +53,14 @@ HIGH  Index is built without CONCURRENTLY  lock.index-not-concurrent
 - **Migrations that will fail:** CONCURRENTLY inside a transaction, including the
   hidden one when a tool sends a whole file at once, and NOT NULL or UNIQUE that
   the existing rows don't meet. The finding has a query to check them first.
-- **The app that is still running:** renames and dropped defaults that break the
-  old version while the new one rolls out.
+- **The app that is still running:** renames, dropped defaults, views and
+  functions that break the old version while the new one rolls out, and row level
+  security that hides every row because it has no policy.
 - **Migrations that never run:** files your tool silently skips because of their
   name or a missing marker, versions used twice, merged files that were edited.
+- **Who can read the rows:** row level security that is switched off, Supabase
+  tables open to anyone with the public key, grants to every role, and SECURITY
+  DEFINER functions that a caller can redirect.
 - **Security, performance and design:** passwords in the file, foreign keys
   without an index, integer primary keys, names that PostgreSQL cuts, and more.
   `stablgo rules` lists all of them.
@@ -88,6 +92,10 @@ needs a file of its own gets one, named and marked the way your tool expects:
 - It writes files for goose, dbmate, sql-migrate, golang-migrate, Flyway, Prisma,
   Supabase and numbered `.sql` files. Drizzle, Atlas and Liquibase keep records
   of their own; there it changes only what fits into the existing file.
+
+On a pull request, the GitHub Action writes the fixes on the lines themselves,
+ready to accept with a click. If a fix needs a second migration, the comment
+shows both files and the command that writes them.
 
 ## Migrations in TypeScript or JavaScript
 

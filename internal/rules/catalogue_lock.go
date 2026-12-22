@@ -111,6 +111,12 @@ var (
 		"Set a short lock_timeout first. The migration then fails fast instead of blocking everyone, and can be run again.",
 		"runtime-config-client.html#GUC-LOCK-TIMEOUT", []string{"lock-queue"},
 		ids{"squawk": "require-lock-timeout", "eugene": "E9", "migrationpilot": "MP004"})
+	concurrentIfNotExists = lock("concurrent-if-not-exists", scanner.SeverityMedium,
+		"IF NOT EXISTS can keep a broken index",
+		"If a concurrent build fails, it leaves an invalid index with this name behind. When the migration runs again, IF NOT EXISTS sees the name, skips the build and the migration counts as done. Queries never use the broken index, a UNIQUE one guarantees nothing, and every write still pays for it.",
+		"Drop the index first with DROP INDEX CONCURRENTLY IF EXISTS, then create it without IF NOT EXISTS.",
+		"sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY", []string{"slow-queries", "slow-writes"},
+		ids{"pgfence": "create-index-concurrent-if-not-exists"})
 	concurrentStatementTimeout = lock("concurrent-short-statement-timeout", scanner.SeverityMedium,
 		"statement_timeout can stop a concurrent build halfway",
 		"A concurrent build takes long on purpose. If statement_timeout stops it, it leaves an invalid index behind that slows down writes and has to be dropped by hand.",
@@ -169,5 +175,5 @@ var (
 
 var lockRules = []scanner.Rule{enforceConstraint, seenOnServer, indexNotConcurrent, dropIndexNotConcurrent, reindexNotConcurrent, concurrentInTransaction, concurrentInMultiStatement,
 	fkNotValid, checkNotValid, setNotNull, uniqueWithoutIndex, primaryKeyWithoutIndex, exclusionConstraint, typeChangeRewrite, volatileDefault,
-	generatedOrIdentity, missingLockTimeout, concurrentStatementTimeout, longHold, vacuumFull, repackNotConcurrent, attachPartitionScan, detachPartition,
+	generatedOrIdentity, missingLockTimeout, concurrentStatementTimeout, concurrentIfNotExists, longHold, vacuumFull, repackNotConcurrent, attachPartitionScan, detachPartition,
 	refreshMatview, tableRewriteOther, explicitLockTable, enumAddValue}

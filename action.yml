@@ -33,6 +33,9 @@ inputs:
   comment:
     description: 'Post the result as a pull request comment, updated on every run. Needs `pull-requests: write`.'
     default: "true"
+  suggestions:
+    description: 'Write the fixes on the lines of the pull request, ready to accept with a click. Only for migrations the pull request adds. Needs `pull-requests: write`.'
+    default: "true"
   upload-sarif:
     description: 'Send the findings to GitHub code scanning so they show on the changed lines. Needs `security-events: write`.'
     default: "true"
@@ -95,6 +98,18 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         REPORT_MD: ${{ steps.scan.outputs.markdown }}
       run: bash "$GITHUB_ACTION_PATH/action/comment.sh"
+
+    - name: Suggest the fixes
+      if: inputs.suggestions == 'true' && steps.scan.outputs.base != ''
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        BASE: ${{ steps.scan.outputs.base }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_PG_VERSION: ${{ inputs.pg-version }}
+        INPUT_LANG: ${{ inputs.lang }}
+      run: bash "$GITHUB_ACTION_PATH/action/suggest.sh"
 
     - name: Upload findings to code scanning
       if: inputs.upload-sarif == 'true' && steps.scan.outputs.sarif != ''

@@ -6,10 +6,12 @@ import (
 
 	pg "github.com/pganalyze/pg_query_go/v18"
 
+	"github.com/Aycan214/stablgo/internal/catalog"
 	"github.com/Aycan214/stablgo/internal/i18n"
 	"github.com/Aycan214/stablgo/internal/pgmodel"
 	"github.com/Aycan214/stablgo/internal/scanner"
 	"github.com/Aycan214/stablgo/internal/sources"
+	"github.com/Aycan214/stablgo/internal/sqlparse"
 )
 
 // Wait describes who waits for a lock, and for how long.
@@ -178,9 +180,32 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 			}
 		})
 	}
+	if s := f.stmt.Node.GetIndexStmt(); s.GetIfNotExists() && f.busy(a.Object()) && !f.dropsFirst(s) {
+		f.report(concurrentIfNotExists, a, f.fullName([]string{s.GetIdxname()}), func(x *scanner.Finding) {
+			create := f.clone()
+			create.GetIndexStmt().IfNotExists = false
+			name := quote(s.GetIdxname())
+			if schema := s.GetRelation().GetSchemaname(); schema != "" {
+				name = quote(schema) + "." + name
+			}
+			x.Fix = f.fix("review", true, f.outside(), "DROP INDEX CONCURRENTLY IF EXISTS "+name, create)
+		})
+	}
 	if a.Op == "repack-concurrently" {
 		f.checkRepack(a, "")
 	}
+}
+
+// dropsFirst reports whether the file drops an index before it creates it, so
+// that nothing broken can stay behind.
+func (f *File) dropsFirst(s *pg.IndexStmt) bool {
+	return slices.ContainsFunc(f.parsed.Statements[:f.index], func(other sqlparse.Statement) bool {
+		d := other.Node.GetDropStmt()
+		return d.GetRemoveType() == pg.ObjectType_OBJECT_INDEX && slices.ContainsFunc(d.GetObjects(), func(o *pg.Node) bool {
+			names := catalog.Strings(o.GetList().GetItems())
+			return len(names) > 0 && names[len(names)-1] == s.GetIdxname()
+		})
+	})
 }
 
 // checkRepack knows what PostgreSQL 19 refuses to repack.

@@ -44,6 +44,23 @@ are followed. What can't be followed is reported.
 - The transaction of each tool is known, including one that is switched off in
   the migration.
 
+New rules:
+
+- `lock.concurrent-if-not-exists`: IF NOT EXISTS skips the broken index that a
+  failed concurrent build left behind.
+- `compat.drop-breaks-running-app`: a dropped view or function that the old
+  version may still use.
+- `compat.rls-without-policy`, `security.rls-disabled` and, for Supabase,
+  `security.table-without-rls`.
+- `security.definer-without-search-path` and `security.grant-to-public`.
+
+New: the GitHub Action writes the fixes on the lines of the pull request, ready
+to accept with a click (`suggestions: false` turns it off). `stablgo fix
+--review` saves the same comments in a file.
+
+Changed: a `statement_timeout` of half an hour or more no longer counts as too
+short for a concurrent index build.
+
 stablgo finds out more by itself:
 
 - The PostgreSQL version comes from the project if you don't give one: from

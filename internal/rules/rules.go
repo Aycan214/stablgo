@@ -128,6 +128,7 @@ func (f *File) Check(i int) ([]scanner.Finding, []pgmodel.Effect) {
 	f.checkData()
 	f.checkCompat()
 	f.checkSecurity()
+	f.checkAccess()
 	f.checkPerf()
 	f.checkDesign()
 	f.checkProcess()

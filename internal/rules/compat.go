@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	pg "github.com/pganalyze/pg_query_go/v18"
 
@@ -26,6 +27,8 @@ func (f *File) checkCompat() {
 		if old := f.cat.Name(s.GetRelation()); f.inUse(old) {
 			f.about(renameBreaks, old, "", old+" → "+s.GetNewschema()+"."+s.GetRelation().GetRelname(), nil)
 		}
+	case *pg.Node_DropStmt:
+		f.checkDropBreaks(n.DropStmt)
 	case *pg.Node_AlterEnumStmt:
 		s := n.AlterEnumStmt
 		if old := s.GetOldVal(); old != "" && !f.thisDeploy(f.cat.EnumCreatedIn(s.GetTypeName())) {
@@ -52,6 +55,59 @@ func (f *File) inUse(name string) bool {
 		return !f.thisDeploy(file)
 	}
 	return f.busy(name)
+}
+
+// checkDropBreaks finds views and functions that go away. Tables have a rule of
+// their own, because their rows go too.
+func (f *File) checkDropBreaks(s *pg.DropStmt) {
+	for _, o := range s.GetObjects() {
+		switch s.GetRemoveType() {
+		case pg.ObjectType_OBJECT_VIEW, pg.ObjectType_OBJECT_MATVIEW:
+			name := f.fullName(catalog.Strings(o.GetList().GetItems()))
+			if f.thisDeploy(f.cat.ViewCreatedIn(name)) || f.createsAgain(name) {
+				continue
+			}
+			f.later(func() bool { return f.cat.ViewCreatedIn(name) == "" && !f.cat.TableNamed(name).Known }, func() {
+				f.about(dropBreaks, name, "", name, nil)
+			})
+		case pg.ObjectType_OBJECT_FUNCTION, pg.ObjectType_OBJECT_PROCEDURE, pg.ObjectType_OBJECT_ROUTINE:
+			names := catalog.Strings(o.GetObjectWithArgs().GetObjname())
+			if len(names) == 0 {
+				continue
+			}
+			last := names[len(names)-1]
+			known := f.cat.Function(last)
+			if known != nil && (known.Trigger || f.thisDeploy(known.CreatedIn)) || f.createsAgain(last) {
+				continue
+			}
+			f.later(func() bool { return f.cat.Function(last) == nil }, func() {
+				f.about(dropBreaks, strings.Join(names, "."), "", strings.Join(names, ".")+"()", func(x *scanner.Finding) {
+					if known == nil { // it may be a trigger function
+						review(x)
+					}
+				})
+			})
+		}
+	}
+}
+
+// createsAgain reports whether the rest of the file creates a view with this
+// full name, or a function with this last name.
+func (f *File) createsAgain(name string) bool {
+	return slices.ContainsFunc(f.parsed.Statements[f.index+1:], func(s sqlparse.Statement) bool {
+		switch n := s.Node.GetNode().(type) {
+		case *pg.Node_ViewStmt:
+			return f.cat.Name(n.ViewStmt.GetView()) == name
+		case *pg.Node_CreateTableAsStmt:
+			return f.cat.Name(n.CreateTableAsStmt.GetInto().GetRel()) == name
+		case *pg.Node_CreateStmt:
+			return f.cat.Name(n.CreateStmt.GetRelation()) == name
+		case *pg.Node_CreateFunctionStmt:
+			names := catalog.Strings(n.CreateFunctionStmt.GetFuncname())
+			return len(names) > 0 && names[len(names)-1] == name
+		}
+		return false
+	})
 }
 
 func (f *File) checkRenameBreaks(s *pg.RenameStmt) {

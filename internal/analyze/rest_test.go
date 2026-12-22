@@ -27,6 +27,22 @@ var restCases = map[string][]dataCase{
 		{"ALTER TABLE users ENABLE TRIGGER ALL", "", "", ""},
 		{"SET session_replication_role = replica", "security.disable-trigger", "", ""},
 		{"SET session_replication_role = 'origin'", "", "", ""},
+		{"ALTER TABLE users DISABLE ROW LEVEL SECURITY", "", "", ""}, // it was never on
+		{"ALTER TABLE unknown_table DISABLE ROW LEVEL SECURITY", "security.rls-disabled", "public.unknown_table", ""},
+		{"ALTER TABLE unknown_table DISABLE ROW LEVEL SECURITY; SELECT 1; ALTER TABLE unknown_table ENABLE ROW LEVEL SECURITY", "", "", ""},
+		{"CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'", "security.definer-without-search-path", "f()", ""},
+		{"CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path = app, pg_temp AS 'SELECT 1'", "", "", ""},
+		{"CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'; ALTER FUNCTION f() SET search_path = ''", "", "", ""},
+		{"CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'; DROP FUNCTION f()", "", "", ""},
+		{"CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER BEGIN ATOMIC SELECT 1; END", "", "", ""},
+		{"CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY INVOKER AS 'SELECT 1'", "", "", ""},
+		{"GRANT ALL ON users TO PUBLIC", "security.grant-to-public", "ALL for public.users", ""},
+		{"GRANT SELECT, INSERT ON users, orders TO app, PUBLIC", "security.grant-to-public", "SELECT, INSERT for public.users, public.orders", ""},
+		{"GRANT SELECT ON ALL TABLES IN SCHEMA app TO PUBLIC", "security.grant-to-public", "SELECT for app.*", ""},
+		{"ALTER DEFAULT PRIVILEGES GRANT INSERT ON TABLES TO PUBLIC", "security.grant-to-public", "INSERT for every new table", ""},
+		{"GRANT ALL ON users TO app", "", "", ""},
+		{"GRANT EXECUTE ON FUNCTION steady() TO PUBLIC", "", "", ""},
+		{"REVOKE ALL ON users FROM PUBLIC", "", "", ""},
 	},
 	"perf": {
 		{"ALTER TABLE orders ADD CONSTRAINT f FOREIGN KEY (user_id) REFERENCES users (id) NOT VALID", "perf.fk-without-index", "public.orders (user_id) → public.users", ""},
@@ -98,7 +114,7 @@ func restOf(findings []scanner.Finding) []scanner.Finding {
 func TestRemainingRules(t *testing.T) {
 	// Covered by the tests below, or in other files.
 	seen := map[string]bool{"process.unanalyzable-statement": true, "process.dynamic-sql": true, "process.transaction-nesting": true,
-		"process.edited-after-merge": true, "process.version-conflict": true, "process.file-will-be-skipped": true, "process.needs-newer-postgres": true, "process.fails-on-server": true, "design.prefer-text": true}
+		"process.edited-after-merge": true, "process.version-conflict": true, "process.file-will-be-skipped": true, "process.needs-newer-postgres": true, "process.fails-on-server": true, "design.prefer-text": true, "security.table-without-rls": true}
 	for group, cases := range restCases {
 		t.Run(group, func(t *testing.T) {
 			for _, c := range cases {
@@ -127,6 +143,36 @@ func TestRemainingRules(t *testing.T) {
 	for _, r := range rules.All() {
 		if !seen[r.ID] && r.Category != scanner.CategoryLock && r.Category != scanner.CategoryData && r.Category != scanner.CategoryCompat {
 			t.Errorf("no case triggers %s", r.ID)
+		}
+	}
+}
+
+// A Supabase project serves the public schema to everyone who has its public key.
+func TestSupabaseTables(t *testing.T) {
+	const table = "CREATE TABLE notes (id bigint PRIMARY KEY);"
+	for _, c := range []struct {
+		tool, sql, want string
+		conf            scanner.Confidence
+	}{
+		{"supabase", table, "security.table-without-rls", scanner.ConfidenceReview},
+		{"supabase", table + "GRANT SELECT ON notes TO anon", "security.table-without-rls", scanner.ConfidenceLikely},
+		{"supabase", table + "GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated", "security.table-without-rls", scanner.ConfidenceLikely},
+		{"supabase", table + "ALTER TABLE notes ENABLE ROW LEVEL SECURITY", "", ""},
+		{"supabase", table + "REVOKE ALL ON notes FROM anon, authenticated", "", ""},
+		{"supabase", table + "DROP TABLE notes", "", ""},
+		{"supabase", "CREATE TABLE app.notes (id bigint PRIMARY KEY)", "", ""},
+		{"supabase", "GRANT SELECT ON users TO anon", "security.table-without-rls", scanner.ConfidenceLikely},
+		{"supabase", "GRANT SELECT ON users TO app", "", ""},
+		{"goose", table, "", ""},
+	} {
+		var findings []scanner.Finding
+		for _, f := range checkSQL(t, c.tool, sources.TxFile, "", c.sql) {
+			if f.Category == scanner.CategorySecurity {
+				findings = append(findings, f)
+			}
+		}
+		if got := strings.Join(ruleIDs(findings), " "); got != c.want || c.want != "" && findings[0].Confidence != c.conf {
+			t.Errorf("%s %s: got %q %+v, want %q %s", c.tool, c.sql, got, findings, c.want, c.conf)
 		}
 	}
 }

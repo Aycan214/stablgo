@@ -14,6 +14,29 @@ var (
 		"Leave the triggers on and change the rows in small batches. If they must be off, switch them on again in the same transaction and check the foreign keys afterwards.",
 		"sql-altertable.html#SQL-ALTERTABLE-DESC-DISABLE-ENABLE-TRIGGER", []string{"integrity"},
 		ids{"squawk": "ban-disable-trigger", "pg-migration-lint": "PGM020"})
+	rlsDisabled = define(scanner.CategorySecurity, "rls-disabled", scanner.SeverityHigh,
+		"Row level security is switched off",
+		"The policies stay in place but no longer do anything. Every role that may read the table sees all rows, for example those of other customers.",
+		"Leave it on. For work that has to see every row, use the table's owner or a role with BYPASSRLS.",
+		"ddl-rowsecurity.html", []string{"exposes-data"},
+		ids{"splinter": "0007"})
+	tableWithoutRLS = define(scanner.CategorySecurity, "table-without-rls", scanner.SeverityHigh,
+		"Table is open to anyone who has the app's public key",
+		"Supabase serves the public schema over an API, and its key is in every browser and phone that runs the app. Without row level security, the roles anon and authenticated can do with every row whatever they were granted.",
+		"Enable row level security in the same migration and add policies for the rows each user may see.",
+		"ddl-rowsecurity.html", []string{"exposes-data"},
+		ids{"splinter": "0013"})
+	definerSearchPath = define(scanner.CategorySecurity, "definer-without-search-path", scanner.SeverityMedium,
+		"SECURITY DEFINER function without its own search_path",
+		"The function runs with its owner's rights but finds tables and functions through the caller's search_path. A caller who can create objects, temporary ones are enough, can put their own in front and have them used with the owner's rights.",
+		"Add SET search_path to the function: the schemas it needs, which only trusted roles can write to, and pg_temp last.",
+		"sql-createfunction.html#SQL-CREATEFUNCTION-SECURITY", []string{"privilege-escalation"},
+		ids{"splinter": "0011"})
+	grantToPublic = define(scanner.CategorySecurity, "grant-to-public", scanner.SeverityMedium,
+		"Table is granted to every role",
+		"PUBLIC means every role on the server, also those of other apps and ones that are created later. Revoking the right from one role later changes nothing, because it still has it through PUBLIC.",
+		"Grant only what is needed, to the role that needs it.",
+		"ddl-priv.html", []string{"exposes-data"}, nil)
 
 	fkWithoutIndex = define(scanner.CategoryPerf, "fk-without-index", scanner.SeverityMedium,
 		"Foreign key has no index",
@@ -146,7 +169,7 @@ var (
 		"app-psql.html", []string{"fails"}, nil)
 )
 
-var securityRules = []scanner.Rule{secretInMigration, disableTrigger}
+var securityRules = []scanner.Rule{secretInMigration, disableTrigger, rlsDisabled, tableWithoutRLS, definerSearchPath, grantToPublic}
 
 var perfRules = []scanner.Rule{fkWithoutIndex, duplicateIndex, jsonNotJsonb, largeBackfill}
 

@@ -47,16 +47,17 @@ func (c *Catalog) Apply(n *pg.Node, file string) {
 	case *pg.Node_CreateEnumStmt:
 		c.enums[c.listName(s.CreateEnumStmt.GetTypeName())] = file
 	case *pg.Node_CreateFunctionStmt:
-		volatile := true // the default
-		for _, o := range s.CreateFunctionStmt.GetOptions() {
-			if d := o.GetDefElem(); d.GetDefname() == "volatility" {
-				volatile = d.GetArg().GetString_().GetSval() == "volatile"
+		c.createFunction(s.CreateFunctionStmt, file)
+	case *pg.Node_AlterFunctionStmt:
+		if names := Strings(s.AlterFunctionStmt.GetFunc().GetObjname()); len(names) > 0 {
+			if f := c.functions[names[len(names)-1]]; f != nil {
+				f.SearchPath = f.SearchPath || SetsSearchPath(s.AlterFunctionStmt.GetActions())
 			}
 		}
-		names := Strings(s.CreateFunctionStmt.GetFuncname())
-		if len(names) > 0 {
-			c.functions[names[len(names)-1]] = volatile
-		}
+	case *pg.Node_GrantStmt:
+		c.grant(s.GrantStmt)
+	case *pg.Node_CreatePolicyStmt:
+		c.touch(c.Name(s.CreatePolicyStmt.GetTable())).Policies[s.CreatePolicyStmt.GetPolicyName()] = true
 	case *pg.Node_VariableSetStmt:
 		c.set(s.VariableSetStmt)
 	case *pg.Node_CreateSchemaStmt:
@@ -66,6 +67,53 @@ func (c *Catalog) Apply(n *pg.Node, file string) {
 	case *pg.Node_ViewStmt:
 		c.createView(c.Name(s.ViewStmt.GetView()), s.ViewStmt.GetQuery(), file)
 	}
+}
+
+func (c *Catalog) createFunction(s *pg.CreateFunctionStmt, file string) {
+	names := Strings(s.GetFuncname())
+	if len(names) == 0 {
+		return
+	}
+	f := &Function{CreatedIn: file, WrittenIn: file, Volatile: true, SearchPath: SetsSearchPath(s.GetOptions())}
+	if old := c.functions[names[len(names)-1]]; old != nil {
+		f.CreatedIn = old.CreatedIn // CREATE OR REPLACE, or an overload
+	}
+	for _, o := range s.GetOptions() {
+		if d := o.GetDefElem(); d.GetDefname() == "volatility" {
+			f.Volatile = d.GetArg().GetString_().GetSval() == "volatile"
+		}
+	}
+	returns := Strings(s.GetReturnType().GetNames())
+	f.Trigger = len(returns) > 0 && (returns[len(returns)-1] == "trigger" || returns[len(returns)-1] == "event_trigger")
+	c.functions[names[len(names)-1]] = f
+}
+
+func (c *Catalog) grant(s *pg.GrantStmt) {
+	if s.GetObjtype() != pg.ObjectType_OBJECT_TABLE {
+		return
+	}
+	for _, o := range s.GetObjects() {
+		tables := c.TablesIn(o.GetString_().GetSval()) // ALL TABLES IN SCHEMA
+		if rv := o.GetRangeVar(); rv != nil {
+			tables = []string{c.Name(rv)}
+		}
+		for _, t := range tables {
+			for _, g := range s.GetGrantees() {
+				// Taking one right away leaves the others.
+				if s.GetIsGrant() || len(s.GetPrivileges()) == 0 {
+					c.touch(t).Grants[g.GetRoleSpec().GetRolename()] = s.GetIsGrant()
+				}
+			}
+		}
+	}
+}
+
+// SetsSearchPath looks for SET search_path in the options of a function.
+func SetsSearchPath(options []*pg.Node) bool {
+	return slices.ContainsFunc(options, func(o *pg.Node) bool {
+		set := o.GetDefElem().GetArg().GetVariableSetStmt()
+		return o.GetDefElem().GetDefname() == "set" && set.GetName() == "search_path" && set.GetKind() != pg.VariableSetKind_VAR_RESET
+	})
 }
 
 func (c *Catalog) createView(name string, query *pg.Node, file string) {
@@ -388,6 +436,10 @@ func (c *Catalog) alterTable(s *pg.AlterTableStmt, file string) {
 			if t.DefaultPartition == child.Name {
 				t.DefaultPartition = ""
 			}
+		case pg.AlterTableType_AT_EnableRowSecurity:
+			t.RowSecurity = true
+		case pg.AlterTableType_AT_DisableRowSecurity:
+			t.RowSecurity = false
 		case pg.AlterTableType_AT_SetLogged:
 			t.Unlogged = false
 		case pg.AlterTableType_AT_SetUnLogged:
@@ -452,6 +504,14 @@ func (c *Catalog) drop(s *pg.DropStmt) {
 			}
 		case pg.ObjectType_OBJECT_INDEX:
 			c.dropIndex(name)
+		case pg.ObjectType_OBJECT_FUNCTION, pg.ObjectType_OBJECT_PROCEDURE, pg.ObjectType_OBJECT_ROUTINE:
+			if names := Strings(o.GetObjectWithArgs().GetObjname()); len(names) > 0 {
+				delete(c.functions, names[len(names)-1])
+			}
+		case pg.ObjectType_OBJECT_POLICY:
+			if items := o.GetList().GetItems(); len(items) > 1 {
+				delete(c.TableNamed(c.listName(items[:len(items)-1])).Policies, Strings(items)[len(items)-1])
+			}
 		}
 	}
 }

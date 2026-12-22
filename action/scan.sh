@@ -47,6 +47,7 @@ code=$?
 {
   echo "exit-code=$code"
   echo "report-dir=$out"
+  echo "base=$base"
   if [ -f "$out/stablgo-report.json" ]; then
     echo "score=$(jq -r '.readiness.score' "$out/stablgo-report.json")"
     echo "verdict=$(jq -r '.readiness.verdict' "$out/stablgo-report.json")"

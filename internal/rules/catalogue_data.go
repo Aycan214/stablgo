@@ -90,9 +90,21 @@ var (
 		"First deploy code that always sets the column, then drop the default in a later release.",
 		"sql-altertable.html#SQL-ALTERTABLE-DESC-SET-DROP-DEFAULT", []string{"breaks-app"},
 		ids{"squawk": "ban-drop-default"})
+	dropBreaks = define(scanner.CategoryCompat, "drop-breaks-running-app", scanner.SeverityMedium,
+		"View or function is dropped that the running app may use",
+		"No data is lost, but during a deploy the old code still runs. If it uses the view or function, its queries fail from this moment until the last old server is gone, and again if you roll back.",
+		"First deploy code that no longer uses it, then drop it in a later release.",
+		"sql-dropview.html", []string{"breaks-app"},
+		ids{"pgfence": "drop-object"})
+	rlsWithoutPolicy = define(scanner.CategoryCompat, "rls-without-policy", scanner.SeverityMedium,
+		"Row level security without a policy hides every row",
+		"With row level security on and no policy, SELECT returns nothing and INSERT fails, without an error that says why. It applies to every role except the table's owner, superusers and roles with BYPASSRLS, so it often works in development and not in production.",
+		"Create the policies in the same transaction, before ENABLE ROW LEVEL SECURITY.",
+		"ddl-rowsecurity.html", []string{"breaks-app"},
+		ids{"splinter": "0008"})
 )
 
 var dataRules = []scanner.Rule{dropTable, dropColumn, dropSchemaCascade, truncate, cascadeDrop, renameAsDropAdd, narrowingType, requiredColumn,
 	unboundedDML, dropConstraint, dropColumnDropsKey, uniqueOnExisting}
 
-var compatRules = []scanner.Rule{renameBreaks, dropDefaultBreaks}
+var compatRules = []scanner.Rule{renameBreaks, dropDefaultBreaks, dropBreaks, rlsWithoutPolicy}
