@@ -10,9 +10,9 @@
   "categories": ["Linters", "Programming Languages"],
   "keywords": ["postgresql", "postgres", "migration", "sql", "lock"],
   "main": "./dist/extension.js",
-  "activationEvents": ["onLanguage:sql", "onLanguage:postgres", "workspaceContains:.stablgo.yml"],
+  "activationEvents": ["onLanguage:sql", "onLanguage:postgres", "workspaceContains:.stablgo.yml", "workspaceContains:**/*[mM]igrat*/*.{ts,js}"],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": true, "description": "stablgo only reads SQL files. The program it starts can't be chosen by the workspace." },
+    "untrustedWorkspaces": { "supported": true, "description": "stablgo only reads migrations. Those in TypeScript or JavaScript run in an interpreter that has no access to files, the network or programs. The program it starts can't be chosen by the workspace." },
     "virtualWorkspaces": false
   },
   "contributes": {

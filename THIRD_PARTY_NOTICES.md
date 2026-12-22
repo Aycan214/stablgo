@@ -28,7 +28,12 @@ The full license texts are in `internal/sqlparse/pgwasm/LICENSES.txt`.
 | github.com/clipperhouse/displaywidth | v0.9.0 | MIT |
 | github.com/clipperhouse/stringish | v0.1.1 | MIT |
 | github.com/clipperhouse/uax29/v2 | v2.5.0 | MIT |
+| github.com/dlclark/regexp2/v2 | v2.11.0 | MIT |
+| github.com/dop251/goja | v0.0.0-20261220122146-9812e7653544 | MIT |
 | github.com/erikgeiser/coninput | v0.0.0-20211004153227-1c3628e74d0f | MIT |
+| github.com/evanw/esbuild | v0.28.2 | MIT |
+| github.com/go-sourcemap/sourcemap | v2.1.3 | BSD-2-Clause |
+| github.com/google/pprof | v0.0.0-20230207041349-798e818bf904 | Apache-2.0 |
 | github.com/lucasb-eyer/go-colorful | v1.3.0 | MIT |
 | github.com/mattn/go-isatty | v0.0.20 | MIT |
 | github.com/mattn/go-localereader | v0.0.1 | MIT |

@@ -93,6 +93,7 @@ type File struct {
 	stmt     sqlparse.Statement
 	actions  []pgmodel.Action
 	findings []scanner.Finding
+	sizes    map[int]int // statements per section
 }
 
 // heldLock is a lock kept until the transaction ends.
@@ -153,9 +154,22 @@ func (f *File) transaction() (in bool, certain bool) {
 		// Drizzle's behavior is known from its source, not documented.
 		return true, f.src.Tool != "drizzle"
 	case mode == sources.TxSingleSend:
-		return len(f.parsed.Statements) > 1, false
+		return f.together() > 1, false
 	}
 	return false, mode == sources.TxNone
+}
+
+// together counts the statements that the tool sends with the current one.
+func (f *File) together() int {
+	if f.sizes == nil {
+		f.sizes = map[int]int{}
+		for _, s := range f.parsed.Statements {
+			_, section := f.src.ModeAt(s.Start)
+			f.sizes[section]++
+		}
+	}
+	_, section := f.src.ModeAt(f.stmt.Start)
+	return f.sizes[section]
 }
 
 // busy reports whether anyone can be using the object: it isn't new and isn't

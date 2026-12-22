@@ -108,6 +108,18 @@ func (f *File) outside() string {
 		note = i18n.T("Flyway: the only statement in its own script")
 	case "drizzle":
 		note = i18n.T("Drizzle runs migrations in one transaction, so run this statement yourself, for example with psql")
+	case "typeorm":
+		note = i18n.T("TypeORM: a migration of its own with `transaction = false`, run with `--transaction each`")
+	case "knex":
+		note = i18n.T("Knex: a migration of its own with `export const config = { transaction: false }`")
+	case "mikro-orm":
+		note = i18n.T("MikroORM: a migration of its own whose `isTransactional()` returns false")
+	case "node-pg-migrate":
+		note = i18n.T("node-pg-migrate: a migration of its own that calls `pgm.noTransaction()`")
+	case "kysely":
+		note = i18n.T("Kysely runs migrations in one transaction; turn that off with `disableTransactions` for this one, or run the statement yourself")
+	case "sequelize":
+		note = i18n.T("Sequelize: a call of its own, without the `transaction` option")
 	default:
 		note = i18n.T("The only statement in its own migration, run without a transaction")
 	}

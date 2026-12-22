@@ -23,7 +23,6 @@ import (
 	"github.com/Aycan214/stablgo/internal/rules"
 	"github.com/Aycan214/stablgo/internal/scanner"
 	"github.com/Aycan214/stablgo/internal/sources"
-	"github.com/Aycan214/stablgo/internal/sqlparse"
 	"github.com/Aycan214/stablgo/internal/version"
 )
 
@@ -136,7 +135,7 @@ func (s *Server) handle(m *rpc.Message) {
 	case "initialized":
 		// Other migrations and the config change what the open ones mean.
 		_ = s.conn.Request("client/registerCapability", map[string]any{"registrations": []any{map[string]any{"id": "files", "method": "workspace/didChangeWatchedFiles",
-			"registerOptions": map[string]any{"watchers": []any{map[string]any{"globPattern": "**/*.sql"}, map[string]any{"globPattern": "**/.stablgo.{yml,yaml}"}}}}}})
+			"registerOptions": map[string]any{"watchers": []any{map[string]any{"globPattern": "**/*.{sql,ts,js,mts,mjs,cts,cjs}"}, map[string]any{"globPattern": "**/.stablgo.{yml,yaml}"}}}}}})
 	case "$/cancelRequest":
 		var p struct{ ID json.RawMessage }
 		_ = json.Unmarshal(m.Params, &p)
@@ -392,13 +391,14 @@ func (s *Server) run(ctx context.Context, c *check, r project.Request) error {
 		return nil // for another database, or it only reverts a migration
 	}
 	file := result.Set.Files[at]
-	parsed, err := sqlparse.Parse(file.SQL)
+	parsed, err := file.Parse()
 	if err != nil {
 		return err
 	}
 	c.deployed = result.Deployed
 	for _, st := range parsed.Statements {
-		c.statements = append(c.statements, statement{start: st.Start, end: st.End(file.SQL), kind: st.Kind})
+		from, to := file.InSource(st)
+		c.statements = append(c.statements, statement{start: from, end: to, kind: st.Kind})
 	}
 	for _, m := range result.Report.Migrations {
 		if m.Path != file.Path {

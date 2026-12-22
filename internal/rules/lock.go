@@ -156,7 +156,7 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 			if f.src.TxUnsure {
 				a.Unsure = i18n.T("Prisma 7.4 and later run every statement on its own, and this project doesn't say which version it uses")
 			}
-			f.report(concurrentInMultiStatement, a, i18n.Tf("%s runs this file's %d statements together", sources.ToolName(f.src.Tool), len(f.parsed.Statements)),
+			f.report(concurrentInMultiStatement, a, i18n.Tf("%s runs this file's %d statements together", sources.ToolName(f.src.Tool), f.together()),
 				func(x *scanner.Finding) { x.Fix = f.fixAlone() })
 		} else {
 			evidence := i18n.T("inside BEGIN … COMMIT")

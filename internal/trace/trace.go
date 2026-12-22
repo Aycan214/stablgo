@@ -122,7 +122,7 @@ func (t *tracer) run(ctx context.Context, set sources.Set, isNew func(sources.Fi
 
 	parsed := make([]*sqlparse.File, len(set.Files))
 	for i, f := range set.Files {
-		if parsed[i], err = sqlparse.Parse(f.SQL); err != nil {
+		if parsed[i], err = f.Parse(); err != nil {
 			return nil, fmt.Errorf("%s: %w", f.Path, err)
 		}
 	}
@@ -198,7 +198,7 @@ func answer(err error) (*pgwire.Error, error) {
 // replay runs a deployed migration as a whole, and only if that fails step by
 // step, to get as much of the schema as possible.
 func (t *tracer) replay(f sources.File, parsed *sqlparse.File) error {
-	if !slices.ContainsFunc(parsed.Statements, func(s sqlparse.Statement) bool { return s.Meta != "" || t.forServer(s) }) {
+	if f.Code == nil && !slices.ContainsFunc(parsed.Statements, func(s sqlparse.Statement) bool { return s.Meta != "" || t.forServer(s) }) {
 		refused, err := answer(second(t.conn.Query(f.SQL)))
 		if err != nil {
 			return err

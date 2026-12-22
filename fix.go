@@ -75,7 +75,7 @@ func runFix(ctx context.Context, args []string) int {
 	case len(paths) == 1:
 		target = paths[0]
 	case len(paths) > 1:
-		return fail("expected one folder or .sql file, got: %s", strings.Join(paths, " "))
+		return fail("expected one folder or migration, got: %s", strings.Join(paths, " "))
 	case cfg != nil && cfg.values["migrations"] != "":
 		target = cfg.values["migrations"]
 	}

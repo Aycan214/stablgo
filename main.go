@@ -164,7 +164,7 @@ func runCheck(ctx context.Context, args []string) int {
 		return exitOK
 	}
 	if len(paths) > 1 {
-		return fail("expected one folder or .sql file, got: %s", strings.Join(paths, " "))
+		return fail("expected one folder or migration, got: %s", strings.Join(paths, " "))
 	}
 
 	// Validate everything before reading a migration.
@@ -402,7 +402,7 @@ func printUsage(w io.Writer, fs *flag.FlagSet) {
 
 Usage:
   stablgo                               interactive mode (also: double-click stablgo.exe)
-  stablgo [check] <path> [flags]        check a migrations folder or a .sql file
+  stablgo [check] <path> [flags]        check a migrations folder or one migration
   stablgo db/migrations --fail-on high  CI gate: exit 1 on high/critical findings
   stablgo db/migrations --base main     check only what this branch changed
   stablgo fix db/migrations --base main show the safe version of new migrations; --write saves it

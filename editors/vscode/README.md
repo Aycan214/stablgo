@@ -5,6 +5,9 @@ locks each statement takes and who waits for them, what loses data, and what
 breaks the version of the app that is still running. Quick fixes rewrite it, into
 several migrations where that is needed.
 
+It works in `.sql` files and in TypeScript or JavaScript migrations of TypeORM,
+Knex, Kysely, Sequelize, MikroORM and node-pg-migrate.
+
 It needs the `stablgo` program on your PATH, or its place in `stablgo.path`. See
 [github.com/Aycan214/stablgo](https://github.com/Aycan214/stablgo).
 

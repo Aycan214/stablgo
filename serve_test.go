@@ -333,6 +333,27 @@ func TestEditor(t *testing.T) {
 	}
 }
 
+func TestEditorAndCode(t *testing.T) {
+	text := "import { Knex } from 'knex'\n\nexport async function up(knex: Knex) {\n  await knex.schema.createTable('a', t => { t.increments(); t.integer('b') })\n}\n"
+	index := "import { Knex } from 'knex'\n\nexport async function up(knex: Knex) {\n  await knex.raw('CREATE INDEX i ON a (b)')\n}\n"
+	dir := write(t, map[string]string{"db/migrations/20260101_a.ts": text, "db/migrations/20260102_b.ts": index, "src/app.ts": "export const x = 1\n"})
+	c := editor(t, dir, nil)
+	uri := fileURI(filepath.Join(dir, "db", "migrations", "20260102_b.ts"))
+	c.open(uri, index)
+	d := c.diagnostics(uri, 1)
+	if !strings.Contains(d.codes(), "lock.index-not-concurrent") || d.Diagnostics[0].Range.Start != (lsp.Position{Line: 3, Character: 2}) {
+		t.Errorf("diagnostics = %+v", d.Diagnostics)
+	}
+	var hover struct{ Contents struct{ Value string } }
+	if err := c.ask("textDocument/hover", obj{"textDocument": obj{"uri": uri}, "position": obj{"line": 3, "character": 25}}, &hover); err != nil || !strings.Contains(hover.Contents.Value, "SHARE") {
+		t.Errorf("hover = %+v, %v", hover, err)
+	}
+	c.tell("textDocument/didChange", obj{"textDocument": obj{"uri": uri, "version": 2}, "contentChanges": []obj{{"text": strings.Replace(index, "CREATE INDEX", "SELECT 1 --", 1)}}})
+	if d := c.diagnostics(uri, 2); len(d.Diagnostics) != 0 {
+		t.Errorf("after the change: %+v", d.Diagnostics)
+	}
+}
+
 func TestEditorAndDeployedMigrations(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -437,7 +458,7 @@ func TestAgent(t *testing.T) {
 		{"check_migrations", obj{"path": "nowhere"}, true, []string{"does not exist"}},
 		{"check_migrations", obj{"min_severity": "awful"}, true, []string{"awful"}},
 		{"fix_migration", obj{"path": "db/00002_index.sql"}, false, []string{"CREATE INDEX CONCURRENTLY i ON orders", "Nothing is saved yet"}},
-		{"fix_migration", obj{"path": "db"}, true, []string{"must be a .sql file"}},
+		{"fix_migration", obj{"path": "db"}, true, []string{"must be a migration"}},
 		{"explain_rule", obj{"rule": "lock.index-not-concurrent"}, false, []string{"https://www.postgresql.org"}},
 		{"explain_rule", obj{}, false, []string{"data.drop-table"}},
 		{"explain_rule", obj{"rule": "x"}, true, []string{"no rule"}},

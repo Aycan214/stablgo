@@ -122,6 +122,9 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 	for _, f := range set.Foreign {
 		rep.Coverage.OtherDatabase = append(rep.Coverage.OtherDatabase, scanner.OtherDatabase{Path: f.Path, Database: f.Database, Why: f.Why})
 	}
+	if n := len(set.Unread); n > 0 {
+		rep.Notes = append(rep.Notes, i18n.Tf("%d file(s) look like migrations of a tool that stablgo doesn't know, so they were not checked: %s", n, strings.Join(set.Unread[:min(n, 5)], ", ")))
+	}
 	if s := opts.Stats; s != nil {
 		describeStats(rep, s, cmp.Or(opts.Now, time.Now()))
 	}
@@ -162,7 +165,7 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 			rep.Interrupted = true
 			break
 		}
-		parsed, err := sqlparse.Parse(file.SQL)
+		parsed, err := file.Parse()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file.Path, err)
 		}
@@ -193,6 +196,9 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 			f.CheckSQL = secrets.Redact(f.CheckSQL)
 			if f.Fix != nil {
 				f.Fix.SQL = secrets.Redact(f.Fix.SQL)
+				if file.Code != nil {
+					f.Fix.Apply = "" // nobody but its author can put SQL into the code
+				}
 			}
 			if reason, tool, ok := ignores.Accepts(f); ok {
 				rep.Accept(f, reason, tool)

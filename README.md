@@ -60,6 +60,8 @@ HIGH  Index is built without CONCURRENTLY  lock.index-not-concurrent
 - **Security, performance and design:** passwords in the file, foreign keys
   without an index, integer primary keys, names that PostgreSQL cuts, and more.
   `stablgo rules` lists all of them.
+- **Migrations written as code:** TypeORM, Knex, Kysely, Sequelize, MikroORM and
+  node-pg-migrate, see [below](#migrations-in-typescript-or-javascript).
 - **Context:** earlier migrations are replayed, so tables created in the same
   deploy raise no alarm.
 
@@ -86,6 +88,32 @@ needs a file of its own gets one, named and marked the way your tool expects:
 - It writes files for goose, dbmate, sql-migrate, golang-migrate, Flyway, Prisma,
   Supabase and numbered `.sql` files. Drizzle, Atlas and Liquibase keep records
   of their own; there it changes only what fits into the existing file.
+
+## Migrations in TypeScript or JavaScript
+
+stablgo reads the migrations of **TypeORM, Knex, Kysely, Sequelize, MikroORM and
+node-pg-migrate** as they are, without Node and without your `node_modules`:
+
+```sh
+stablgo src/migrations
+```
+
+It runs each one in a small interpreter, with stand-ins for these libraries that
+only write down the SQL they would send. So it sees what `createTable()` and
+`t.string('name').alter()` do, names that come from a loop or another file, and
+transactions that a migration switches off.
+
+- A migration often asks the database first: is the table there, are there rows?
+  stablgo tries both answers, and goes behind conditions that depend on the rows.
+- What it still can't follow is reported and counts against the coverage. It is
+  never left out silently.
+- The interpreter has no access to files (except `.sql` files and imports inside
+  the project), the network, environment variables or programs.
+- `stablgo fix` shows the SQL, but doesn't change code. To accept a finding, write
+  `// stablgo:ignore <rule>` above the statement.
+
+A query builder of your own, on top of these, is not understood unless its code is
+in the project.
 
 ## Table sizes
 
@@ -149,7 +177,7 @@ anymore.
 **Neovim** (0.11 or newer):
 
 ```lua
-vim.lsp.config('stablgo', { cmd = { 'stablgo', 'lsp' }, filetypes = { 'sql' }, root_markers = { '.stablgo.yml', '.git' } })
+vim.lsp.config('stablgo', { cmd = { 'stablgo', 'lsp' }, filetypes = { 'sql', 'typescript', 'javascript' }, root_markers = { '.stablgo.yml', '.git' } })
 vim.lsp.enable('stablgo')
 ```
 

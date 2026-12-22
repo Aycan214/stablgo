@@ -30,7 +30,11 @@ async function start () {
   const command = vscode.workspace.getConfiguration('stablgo').get('path') || 'stablgo'
   const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath
   client = new LanguageClient('stablgo', 'stablgo', { command, args: ['lsp'], options: { cwd: folder } }, {
-    documentSelector: ['file', 'untitled'].flatMap(scheme => [{ scheme, language: 'sql' }, { scheme, language: 'postgres' }]),
+    documentSelector: [
+      ...['file', 'untitled'].flatMap(scheme => [{ scheme, language: 'sql' }, { scheme, language: 'postgres' }]),
+      // The program knows which of these are migrations.
+      ...['typescript', 'javascript'].map(language => ({ scheme: 'file', language, pattern: '**/*[mM]igrat*/**' }))
+    ],
     initializationOptions: settings(),
     middleware: { resolveCodeAction: async (item, token, next) => withContents(await next(item, token)) }
   })

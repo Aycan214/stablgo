@@ -83,7 +83,7 @@ func newForm(path string) form {
 		return ti
 	}
 	f := form{st: st, width: reporter.TerminalWidth(os.Stdout), inputs: []textinput.Model{
-		input(i18n.T("Migrations : "), i18n.T("folder or .sql file"), path),
+		input(i18n.T("Migrations : "), i18n.T("folder or migration"), path),
 		input(i18n.T("PostgreSQL : "), i18n.T("version, e.g. 16 (optional)"), ""),
 	}}
 	f.inputs[fieldPath].Focus()
@@ -100,7 +100,7 @@ func (f form) postgres() string { return strings.TrimSpace(f.inputs[fieldPostgre
 
 func (f form) validate() error {
 	if f.path() == "" {
-		return errors.New(i18n.T("enter the migrations folder or a .sql file"))
+		return errors.New(i18n.T("enter the migrations folder or a migration"))
 	}
 	if _, err := os.Stat(f.path()); err != nil {
 		return errors.New(i18n.Tf("%s does not exist on this computer", f.path()))

@@ -104,10 +104,14 @@ func identify(f *File, path string, exists func(parts ...string) bool, prisma fu
 // ToolName returns a tool's name the way it writes it itself.
 func ToolName(tool string) string {
 	switch tool {
-	case "atlas", "drizzle", "flyway", "liquibase", "prisma", "supabase":
+	case "atlas", "drizzle", "flyway", "knex", "kysely", "liquibase", "prisma", "sequelize", "supabase":
 		return strings.ToUpper(tool[:1]) + tool[1:]
+	case "typeorm":
+		return "TypeORM"
+	case "mikro-orm":
+		return "MikroORM"
 	}
-	return tool // goose, dbmate, sql-migrate, golang-migrate
+	return tool // goose, dbmate, sql-migrate, golang-migrate, node-pg-migrate
 }
 
 // keepUp blanks everything outside the "up" sections. Offsets and line numbers

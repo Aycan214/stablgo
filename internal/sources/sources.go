@@ -31,6 +31,9 @@ type File struct {
 	TxUnsure bool
 	// Skip says why the migration tool will not run the file, "" if it does.
 	Skip string
+	// Code is set for a migration in TypeScript or JavaScript. SQL is what it
+	// sends then.
+	Code *Code
 }
 
 // ModeAt returns how the tool runs the statement at a byte offset.
@@ -52,6 +55,9 @@ type Set struct {
 	Undo []string
 	// Foreign lists the migrations of other databases.
 	Foreign []Foreign
+	// Unread lists files that look like migrations of a tool that stablgo
+	// doesn't know.
+	Unread []string
 	// Server is the PostgreSQL version that the project's files name.
 	Server Server
 	edited map[string]string // text that replaces a file, by absolute path
@@ -89,7 +95,7 @@ func (s Set) Draft(name, sql string) Set {
 }
 
 // ErrNoFiles means there was nothing to check, which is never a pass.
-var ErrNoFiles = errors.New("no .sql files found")
+var ErrNoFiles = errors.New("no migrations found")
 
 // ErrOtherDatabase means that no migration is for PostgreSQL. That is no pass
 // either.
@@ -99,9 +105,10 @@ var ErrOtherDatabase = errors.New("stablgo checks PostgreSQL migrations only, so
 // is where Go projects keep test files. Hidden folders are skipped as well.
 var skipDirs = map[string]bool{"node_modules": true, "vendor": true, "testdata": true}
 
-// Load reads a .sql file, or every .sql file under a folder in the order a
-// migration tool runs them. A
-// file that can't be read is an error: leaving it out would hide it.
+// Load reads a migration, or every migration under a folder in the order a
+// migration tool runs them: .sql files, and TypeScript or JavaScript of the
+// libraries that package script knows. A file that can't be read is an error:
+// leaving it out would hide it.
 func Load(target string) (Set, error) {
 	info, err := os.Stat(target)
 	if err != nil {
@@ -123,6 +130,7 @@ func Load(target string) (Set, error) {
 		all[p] = true
 	}
 	var out Set
+	var code []File
 	for _, p := range paths {
 		if info.IsDir() {
 			if undoes(p, all) {
@@ -146,8 +154,20 @@ func Load(target string) (Set, error) {
 			abs = filepath.Join(root, rel)
 		}
 		f := File{Path: Display(p), Abs: abs, SQL: string(data)}
+		if isCode(p) {
+			code = append(code, f)
+			continue
+		}
 		identify(&f, p, exists, prisma)
 		out.Files = append(out.Files, f)
+	}
+	if len(code) > 0 {
+		dir := root
+		if !info.IsDir() {
+			dir = filepath.Dir(root)
+		}
+		out.Files = append(out.Files, out.runCode(dir, code)...)
+		out.order()
 	}
 	if len(out.Files) == 0 {
 		return Set{}, fmt.Errorf("%w under %s", ErrNoFiles, target)
@@ -170,31 +190,44 @@ func Load(target string) (Set, error) {
 // whole new text of a file. A path that is not in the set yet is a new file.
 func (s Set) Edit(edits map[string]string) Set {
 	exists, prisma := onDisk(), once(prismaMode)
-	add := func(abs, shown string) File {
+	out := Set{Undo: s.Undo, Foreign: s.Foreign, Unread: s.Unread, Server: s.Server, edited: map[string]string{}}
+	var code []File
+	add := func(abs, shown string) {
 		f := File{Path: shown, Abs: abs, SQL: edits[abs]}
+		if isCode(abs) {
+			code = append(code, f)
+			return
+		}
 		identify(&f, abs, exists, prisma)
-		return f
+		out.Files = append(out.Files, f)
 	}
-	out := Set{Undo: s.Undo, Foreign: s.Foreign, Server: s.Server, edited: map[string]string{}}
 	maps.Copy(out.edited, s.edited)
 	maps.Copy(out.edited, edits)
 	seen := map[string]bool{}
 	for _, f := range s.Files {
 		if _, edited := edits[f.Abs]; edited {
 			seen[f.Abs] = true
-			f = add(f.Abs, f.Path)
+			add(f.Abs, f.Path)
+			continue
 		}
 		out.Files = append(out.Files, f)
 	}
 	for abs := range edits {
 		if !seen[abs] && !strings.HasSuffix(abs, ".down.sql") {
-			out.Files = append(out.Files, add(abs, Display(abs)))
+			add(abs, Display(abs))
 		}
 	}
-	slices.SortStableFunc(out.Files, func(a, b File) int { return cmp.Or(runOrder(a.Abs, b.Abs), strings.Compare(a.Abs, b.Abs)) })
+	if len(code) > 0 {
+		out.Files = append(out.Files, out.runCode(filepath.Dir(code[0].Abs), code)...)
+	}
+	out.order()
 	sortForTools(out.Files)
 	markSkipped(out.Files, exists)
 	return out
+}
+
+func (s *Set) order() {
+	slices.SortStableFunc(s.Files, func(a, b File) int { return cmp.Or(runOrder(a.Abs, b.Abs), strings.Compare(a.Abs, b.Abs)) })
 }
 
 // Resolve returns the absolute path with links resolved, as File.Abs has it. The
@@ -266,14 +299,29 @@ func find(root string) (files []string, links map[string]bool, err error) {
 			}
 			return nil
 		}
-		if strings.EqualFold(filepath.Ext(p), ".sql") {
+		if strings.EqualFold(filepath.Ext(p), ".sql") || likelyCode(p) && !inside(root, p, skipCode) {
 			out = append(out, p)
 			links[p] = d.Type()&fs.ModeSymlink != 0
 		}
 		return nil
 	})
+	// Next to its source, a compiled file is a copy.
+	all := map[string]bool{}
+	for _, p := range out {
+		all[p] = true
+	}
+	out = slices.DeleteFunc(out, func(p string) bool {
+		ext := filepath.Ext(p)
+		return strings.HasSuffix(ext, "js") && all[strings.TrimSuffix(p, ext)+strings.TrimSuffix(ext, "js")+"ts"]
+	})
 	slices.SortFunc(out, func(a, b string) int { return cmp.Or(runOrder(a, b), strings.Compare(a, b)) })
 	return out, links, err
+}
+
+// inside reports whether a folder with one of the names is between root and p.
+func inside(root, p string, names map[string]bool) bool {
+	rel, err := filepath.Rel(root, filepath.Dir(p))
+	return err == nil && slices.ContainsFunc(strings.Split(rel, string(filepath.Separator)), func(d string) bool { return names[d] })
 }
 
 // insideRoot rejects a link that leaves the folder. In CI the folder can come

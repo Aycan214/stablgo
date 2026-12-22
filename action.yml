@@ -7,7 +7,7 @@ branding:
 
 inputs:
   path:
-    description: 'Migrations folder or .sql file. Empty uses .stablgo.yml, or every .sql file in the checkout.'
+    description: 'Migrations folder or one migration. Empty uses .stablgo.yml, or every migration in the checkout.'
     default: ""
   base:
     description: 'Check only the migrations changed since this branch or commit. "auto" compares a pull request with its target branch when the history is there (actions/checkout with fetch-depth: 0); "" checks everything.'

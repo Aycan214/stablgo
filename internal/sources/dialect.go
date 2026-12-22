@@ -168,6 +168,12 @@ func (s *Set) setApart(root string) {
 		if x == nil {
 			x = &folder{}
 			x.name, x.why, x.declared = declaredDatabase(dir)
+			if f.Code != nil {
+				// The SQL of a query builder is what stablgo wrote for PostgreSQL.
+				if name, file, driver, known := driverOf(dir); known {
+					x.name, x.why, x.declared = name, file+": "+driver, true
+				}
+			}
 			folders[dir] = x
 		}
 		return x

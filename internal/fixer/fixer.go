@@ -131,9 +131,12 @@ func (b *builder) file(path string) (sources.File, bool) {
 }
 
 func (b *builder) why(f scanner.Finding) string {
+	file, _ := b.file(f.URL)
 	switch {
 	case b.refused[f.Fingerprint] != "":
 		return b.refused[f.Fingerprint]
+	case file.Code != nil && f.Fix != nil:
+		return i18n.T("the migration is code, so put the SQL of the fix into it yourself")
 	case f.Fix == nil:
 		return i18n.T("there is no automatic fix for this")
 	case f.RuleID == "perf.fk-without-index":
@@ -340,7 +343,7 @@ type cut struct {
 }
 
 func openDocument(file sources.File, raw string) (*document, error) {
-	parsed, err := sqlparse.Parse(file.SQL) // the down part is blank, positions are the same
+	parsed, err := file.Parse() // the down part is blank, positions are the same
 	if err != nil {
 		return nil, err
 	}

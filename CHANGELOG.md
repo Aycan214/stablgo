@@ -34,6 +34,16 @@ extension for VS Code in `editors/vscode`.
 New: `stablgo mcp`, an MCP server that lets coding agents check SQL before they
 write a migration. It speaks the 2026-07-28 revision and those before it.
 
+New: migrations in TypeScript and JavaScript, for TypeORM, Knex, Kysely,
+Sequelize, MikroORM and node-pg-migrate. They run in an interpreter with
+stand-ins for these libraries, so loops, conditions and helpers from other files
+are followed. What can't be followed is reported.
+
+- Tried on 1,800 migrations of six public projects. What the stand-ins write was
+  compared with what the real libraries send to PostgreSQL.
+- The transaction of each tool is known, including one that is switched off in
+  the migration.
+
 stablgo finds out more by itself:
 
 - The PostgreSQL version comes from the project if you don't give one: from

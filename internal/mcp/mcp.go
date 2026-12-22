@@ -195,11 +195,11 @@ var tools = func() []tool {
 		{"check_sql", "Check SQL before writing it", "Checks SQL that is not in a file yet, as the project's next migration. Says for each statement which locks it takes and who waits for them, what is unsafe, and the safe SQL.",
 			object([]string{"sql"}, map[string]any{"sql": property("string", "The statements of the planned migration."), "folder": folder, "pg_version": pgVersion}), readOnly},
 		{"check_migrations", "Check migrations", "Checks a migration file, or a folder with all of them, for locks that stop the app, data loss, changes that break the running version of the app, and more.",
-			object(nil, map[string]any{"path": property("string", "A .sql file or a migrations folder. Leave it out to take the folder from .stablgo.yml, or the whole project."),
+			object(nil, map[string]any{"path": property("string", "A migration (.sql, or TypeScript/JavaScript for TypeORM, Knex, Kysely, Sequelize, MikroORM or node-pg-migrate) or a migrations folder. Leave it out to take the folder from .stablgo.yml, or the whole project."),
 				"base": property("string", "Check only what changed since this branch or commit, such as main."), "pg_version": pgVersion,
 				"min_severity": map[string]any{"type": "string", "enum": []string{"info", "low", "medium", "high", "critical"}, "description": "Leave out findings below this one."}}), readOnly},
 		{"fix_migration", "Get the safe version of a migration", "Returns the safe version of a migration that is not deployed yet, as complete files. Some steps get a file of their own. It writes nothing: save the files yourself.",
-			object([]string{"path"}, map[string]any{"path": property("string", "The .sql file."), "base": property("string", "The branch that holds the deployed migrations. Found by itself if you leave it out."), "pg_version": pgVersion}), readOnly},
+			object([]string{"path"}, map[string]any{"path": property("string", "The migration."), "base": property("string", "The branch that holds the deployed migrations. Found by itself if you leave it out."), "pg_version": pgVersion}), readOnly},
 		{"explain_rule", "Explain a rule", "Explains a stablgo rule: what goes wrong, how to do it safely, sources. Without an ID it lists all rules.",
 			object(nil, map[string]any{"rule": property("string", "The rule's ID, such as lock.index-not-concurrent.")}), readOnly},
 	}
@@ -246,7 +246,7 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (string, error) 
 		}
 		r.Path = a.Path
 		only := ""
-		if strings.HasSuffix(strings.ToLower(a.Path), ".sql") {
+		if sources.IsMigration(a.Path) {
 			r.Path, r.File = "", sources.Resolve(a.Path)
 			only = sources.Display(r.File)
 		}
@@ -260,8 +260,8 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (string, error) 
 		}
 		return out, nil
 	case "fix_migration":
-		if !strings.HasSuffix(strings.ToLower(a.Path), ".sql") {
-			return "", errors.New("path must be a .sql file")
+		if !sources.IsMigration(a.Path) {
+			return "", errors.New("path must be a migration: .sql, .ts or .js")
 		}
 		r.File = sources.Resolve(a.Path)
 		return s.fix(ctx, r)
