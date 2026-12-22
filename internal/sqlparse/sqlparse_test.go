@@ -118,7 +118,7 @@ func TestParseFailsClosed(t *testing.T) {
 	if bad[0].Line != 2 || bad[0].ErrLine != 3 || bad[0].Kind != "" {
 		t.Errorf("line=%d errLine=%d kind=%q err=%v", bad[0].Line, bad[0].ErrLine, bad[0].Kind, bad[0].Err)
 	}
-	for _, src := range []string{"SELECT 'never closed; SELECT 2;", "SELECT 1\x00; DROP TABLE t", "SELECT '\xff'"} {
+	for _, src := range []string{"SELECT 'never closed; SELECT 2;", "SELECT 1\x00; DROP TABLE t", "SELECT '\xff'", "SELECT 1;\n\u00a0", "SELECT 1\u00a0"} {
 		if f := mustParse(t, src); len(f.Unparsed()) == 0 {
 			t.Errorf("%q was reported as analyzed", src)
 		}
@@ -141,7 +141,7 @@ func TestParseConcurrently(t *testing.T) {
 }
 
 func FuzzSplit(f *testing.F) {
-	for _, s := range []string{"SELECT 1;", "$a$;$a$", "/*/**/", "E'\\", "'", "$", "((;", "create function begin atomic end;"} {
+	for _, s := range []string{"SELECT 1;", "$a$;$a$", "/*/**/", "E'\\", "'", "$", "((;", "create function begin atomic end;", " \u00a0", "SELECT 1;\n\u00a0/**/"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, src string) {

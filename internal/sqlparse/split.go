@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -118,7 +117,7 @@ func split(src string) (chunks []chunk, comments []Comment) {
 			i++
 		}
 	}
-	finish(len(strings.TrimRightFunc(src, unicode.IsSpace)))
+	finish(len(strings.TrimRight(src, spaces)))
 	if n := len(chunks); n > 0 {
 		// The last statement may lack its semicolon and be followed by
 		// comments; they are not part of it.
@@ -131,12 +130,12 @@ func trimTrailingComments(src string, c chunk, comments []Comment) int {
 	end := c.end
 	for i := len(comments) - 1; i >= 0; i-- {
 		cm := comments[i]
-		if cm.Start < c.start || cm.Start >= end || strings.TrimSpace(src[min(end, cm.Start+len(cm.Text)):end]) != "" {
+		if cm.Start < c.start || cm.Start >= end || strings.Trim(src[min(end, cm.Start+len(cm.Text)):end], spaces) != "" {
 			break
 		}
 		end = cm.Start
 	}
-	return c.start + len(strings.TrimRightFunc(src[c.start:end], unicode.IsSpace))
+	return c.start + len(strings.TrimRight(src[c.start:end], spaces))
 }
 
 // atomicBody follows CREATE FUNCTION/PROCEDURE … BEGIN ATOMIC a; b; END, whose
@@ -211,6 +210,10 @@ func LongNames(sql string, limit int) []string {
 	}
 	return out
 }
+
+// spaces is what PostgreSQL skips between words. A no-break space, as copied from
+// a web page, is a letter to it.
+const spaces = " \t\n\v\f\r"
 
 func isSpace(c byte) bool {
 	return c == ' ' || c >= '\t' && c <= '\r'
