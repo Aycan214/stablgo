@@ -82,6 +82,10 @@ type File struct {
 
 	lockTimeout      timeout
 	statementTimeout timeout
+	set              map[string]bool // every setting that was set so far
+
+	own    []Own    // the project's rules
+	wanted []string // the settings it asks for
 	// reportedTimeout keeps missing-lock-timeout to one finding per file.
 	reportedTimeout bool
 	reportedNesting bool
@@ -132,6 +136,7 @@ func (f *File) Check(i int) ([]scanner.Finding, []pgmodel.Effect) {
 	f.checkPerf()
 	f.checkDesign()
 	f.checkProcess()
+	f.checkProject()
 	f.track()
 
 	var effects []pgmodel.Effect

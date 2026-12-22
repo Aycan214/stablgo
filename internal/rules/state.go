@@ -105,6 +105,10 @@ func (f *File) endTransaction() {
 }
 
 func (f *File) setTimeout(name, value string, local bool) {
+	if f.set == nil {
+		f.set = map[string]bool{}
+	}
+	f.set[strings.ToLower(name)] = value != ""
 	var t *timeout
 	switch strings.ToLower(name) {
 	case "lock_timeout":

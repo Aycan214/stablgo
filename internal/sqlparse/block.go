@@ -49,7 +49,7 @@ func single(s Statement) (inner Statement, comments []Comment, ok bool) {
 	if len(chunks) < 2 {
 		return s, nil, false
 	}
-	text := func(c chunk) string { return withoutComments(body[c.start:c.end]) }
+	text := func(c chunk) string { return WithoutComments(body[c.start:c.end]) }
 	start, conditional := blockStart(body[:chunks[0].end], chunks[0].start)
 	if start < 0 {
 		return s, nil, false
@@ -153,7 +153,8 @@ func blockStart(sql string, i int) (start int, conditional bool) {
 	return -1, false
 }
 
-func withoutComments(sql string) string {
+// WithoutComments returns a statement without its comments.
+func WithoutComments(sql string) string {
 	var b strings.Builder
 	for i := 0; i < len(sql); {
 		end := i + 1

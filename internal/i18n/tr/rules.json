@@ -320,6 +320,11 @@
       "description": "Bu dosyayı zaten çalıştırmış veritabanları onu yeniden çalıştırmaz. Bazı araçlar sağlama toplamı değiştiği için durur, bazıları hiçbir şey söylemez ve veritabanlarınızın şemaları birbirinden ayrılır.",
       "remediation": "Dosyayı eski haline getirin ve değişikliği yeni bir migration'a yazın."
     },
+    "process.missing-setting": {
+      "title": "Projenin istediği bir ayar eksik",
+      "description": "Projenin ayar dosyası, kullanılan bir tabloyu kilitlemeden önce her migration'ın yapması gereken ayarları sıralar. Örneğin application_name, pg_stat_activity'de kilidi kimin tuttuğunu gösterir; idle_in_transaction_session_timeout da bağlantısı takılan bir migration'ı sonlandırır.",
+      "remediation": "Migration'ın başında ayarlayın; transaction içinde SET LOCAL kullanın."
+    },
     "process.version-conflict": {
       "title": "Migration sürümü iki kez ya da sırasız kullanılmış",
       "description": "Migration araçları en son hangi sürümün çalıştığını hatırlar. Sürüm kullanılmışsa ya da çalışmış olandan eskiyse dururlar veya dosyayı atlarlar. Genellikle iki dal aynı anda migration ekleyince olur.",

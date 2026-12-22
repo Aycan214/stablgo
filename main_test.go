@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Aycan214/stablgo/internal/i18n"
+	"github.com/Aycan214/stablgo/internal/scanner"
 )
 
 // quiet sends the report for people nowhere while a test runs.
@@ -207,8 +208,62 @@ func TestConfigFile(t *testing.T) {
 	}
 }
 
+// The project's own rules are gated, accepted and turned off like any other, and
+// a setting that is asked for has to be there before the first lock.
+func TestOwnRulesAndSettings(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	config := `own-rules:
+  - id: no-truncate
+    match: ^truncate
+    message: Ask the data team before a table is emptied
+    severity: high
+require-settings: [application_name, idle_in_transaction_session_timeout]
+fail-on: high
+`
+	os.Mkdir("m", 0o755)
+	os.WriteFile("m/1.sql", []byte("CREATE TABLE t (id bigint PRIMARY KEY);\n"), 0o644)
+	check := func(sql, config string) []string {
+		t.Helper()
+		os.WriteFile("m/2.sql", []byte(sql), 0o644)
+		os.WriteFile(".stablgo.yml", []byte(config), 0o644)
+		run([]string{"m", "--no-tui", "--output-format", "json", "--output-file", "r.json"})
+		var rep scanner.Report
+		data, _ := os.ReadFile("r.json")
+		if err := json.Unmarshal(data, &rep); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range rep.Findings {
+			if strings.HasPrefix(f.RuleID, "own.") || f.RuleID == "process.missing-setting" {
+				out = append(out, f.RuleID+": "+f.Evidence)
+			}
+		}
+		return out
+	}
+	set := "SET application_name = 'deploy'; SELECT set_config('idle_in_transaction_session_timeout', '10s', false);\n"
+	for _, c := range []struct {
+		sql, config string
+		want        []string
+	}{
+		{"-- all of it\n  TRUNCATE  t;", config, []string{"own.no-truncate: TRUNCATE", "process.missing-setting: not set before this statement: application_name, idle_in_transaction_session_timeout"}},
+		{set + "TRUNCATE t;", config, []string{"own.no-truncate: TRUNCATE"}},
+		{set + "-- stablgo:ignore own.no-truncate reason=\"it is empty\"\nTRUNCATE t;", config, nil},
+		{set + "TRUNCATE t;", config + "skip: [own.no-truncate]\n", nil},
+		{"SET application_name = 'deploy';\nALTER TABLE t ADD COLUMN a int;", config, []string{"process.missing-setting: not set before this statement: idle_in_transaction_session_timeout"}},
+		{"CREATE TABLE u (id bigint PRIMARY KEY);", config, nil},
+		{"TRUNCATE t;", "fail-on: high\n", nil},
+	} {
+		if got := check(c.sql, c.config); !slices.Equal(got, c.want) {
+			t.Errorf("%s\n  got  %q\n  want %q", c.sql, got, c.want)
+		}
+	}
+}
+
 func TestParseConfigErrors(t *testing.T) {
-	for _, text := range []string{"skip: [design\n  x", "\tfail-on: high", "ignore:\n  - rule: a.b", "ignore:\n  - rule: a.b\n    reason: x\n    until: soon", "fail-on:", "tables:\n  a: 1"} {
+	for _, text := range []string{"skip: [design\n  x", "\tfail-on: high", "ignore:\n  - rule: a.b", "ignore:\n  - rule: a.b\n    reason: x\n    until: soon", "fail-on:", "tables:\n  a: 1",
+		"own-rules:\n  - id: a\n    message: b", "own-rules:\n  - id: a\n    match: '('\n    message: b", "own-rules:\n  - id: a\n    match: x*\n    message: b",
+		"own-rules:\n  - id: a\n    match: x\n    message: b\n    reason: c", "own-rules:\n  - id: a\n    match: x\n    message: b\n  - id: own.a\n    match: y\n    message: b"} {
 		if _, err := parseConfig([]byte(text)); err == nil {
 			t.Errorf("accepted:\n%s", text)
 		}

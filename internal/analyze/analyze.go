@@ -39,6 +39,10 @@ type Options struct {
 	Only     []string // categories or rule IDs; empty means all
 	Skip     []string
 	Enable   []string // opt-in rules to run as well
+	// Own are the rules of the project's config, and Settings the names that
+	// every migration has to SET before it locks something.
+	Own      []rules.Own
+	Settings []string
 	// Base is the branch the changes are compared with, and Changed the
 	// absolute paths that differ from it. Without a base every file counts as
 	// changed, each one as a deploy of its own.
@@ -62,12 +66,13 @@ type Selection struct {
 
 // Select resolves --only, --skip and --enable. An unknown name is an error, so
 // a typo never turns a check off.
-func Select(only, skip, enable []string) (Selection, error) {
+func Select(only, skip, enable []string, own ...rules.Own) (Selection, error) {
+	all := withOwn(own)
 	known := map[string]bool{}
 	for _, c := range scanner.AllCategories {
 		known[string(c)] = true
 	}
-	for _, r := range Rules() {
+	for _, r := range all {
 		known[r.ID] = true
 	}
 	for _, name := range slices.Concat(only, skip, enable) {
@@ -76,7 +81,7 @@ func Select(only, skip, enable []string) (Selection, error) {
 		}
 	}
 	sel := Selection{rules: map[string]bool{}}
-	for _, r := range Rules() {
+	for _, r := range all {
 		cat := string(r.Category)
 		wanted := len(only) == 0 || slices.Contains(only, cat) || slices.Contains(only, r.ID)
 		if r.OptIn {
@@ -98,6 +103,15 @@ func Select(only, skip, enable []string) (Selection, error) {
 	return sel, nil
 }
 
+// withOwn adds the project's rules to stablgo's.
+func withOwn(own []rules.Own) []scanner.Rule {
+	all := Rules()
+	for _, o := range own {
+		all = append(all, o.Rule)
+	}
+	return all
+}
+
 // checkedFile is a migration whose late questions are still open.
 type checkedFile struct {
 	checker *rules.File
@@ -111,12 +125,20 @@ const maxSQL = 4000
 // Run checks migrations and always returns a report; if ctx is cancelled it is
 // marked Interrupted. The error is set only when the parser can't run at all.
 func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, error) {
-	sel, err := Select(opts.Only, opts.Skip, opts.Enable)
+	opts.Own = slices.Clone(opts.Own)
+	for i := range opts.Own {
+		opts.Own[i].Description = i18n.T("A rule of this project, from its config.")
+		opts.Own[i].Remediation = i18n.T("Write the statement another way, or accept the finding with a reason.")
+	}
+	if len(opts.Settings) > 0 { // to list them is to ask for the rule
+		opts.Enable = append(slices.Clone(opts.Enable), "process.missing-setting")
+	}
+	sel, err := Select(opts.Only, opts.Skip, opts.Enable, opts.Own...)
 	if err != nil {
 		return nil, err
 	}
 	rep := &scanner.Report{
-		Target: opts.Target, StartedAt: time.Now(), Postgres: opts.Postgres, Rules: Rules(),
+		Target: opts.Target, StartedAt: time.Now(), Postgres: opts.Postgres, Rules: withOwn(opts.Own),
 		Base: opts.Base, Coverage: scanner.Coverage{Unanalyzable: []scanner.Unanalyzable{}, Undo: set.Undo},
 	}
 	for _, f := range set.Foreign {
@@ -190,7 +212,7 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 		}
 		rep.Coverage.ChangedFiles++
 		thisDeploy := func(path string) bool { return path == file.Path || changedPaths[path] }
-		ignores := ignore.Parse(file.Path, parsed, Rules(), opts.Ignore)
+		ignores := ignore.Parse(file.Path, parsed, rep.Rules, opts.Ignore)
 		keep := func(f scanner.Finding) {
 			if !sel.rules[f.RuleID] {
 				return
@@ -210,6 +232,7 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 		}
 		checker := rules.NewFile(file, parsed, cat, version, versionKnown, thisDeploy)
 		checker.SetStats(opts.Stats)
+		checker.SetProject(opts.Own, opts.Settings)
 		if !versionKnown && rep.Postgres.Source == set.Server.From {
 			checker.SetVersionFile(set.Server.From)
 		}

@@ -368,6 +368,12 @@ pg-version: 16
 fail-on: high
 skip: [design.identifier-needs-quoting]
 enable: [design.prefer-text]   # opt-in rules
+require-settings: [application_name, idle_in_transaction_session_timeout]
+own-rules:                     # rules of your own: reported as own.no-truncate
+  - id: no-truncate
+    match: "^truncate"         # regular expression, small and capital letters are the same
+    message: "Ask the data team before a table is emptied"
+    severity: high
 stats-file: stablgo-stats.json
 tables:                        # small, medium, large or huge
   settings: small

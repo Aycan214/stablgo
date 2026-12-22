@@ -93,6 +93,7 @@ func (p *workingProject) prepare(ctx context.Context, r project.Request) (source
 	opts.Ignore = ignore.Options{Now: time.Now(), RequireReason: value("require-ignore-reason") == "true", OwnOnly: value("compat-ignore-comments") == "false"}
 	if cfg != nil {
 		opts.Skip, opts.Enable = cfg.lists["skip"], cfg.lists["enable"]
+		opts.Own, opts.Settings = cfg.own, cfg.lists["require-settings"]
 		if len(opts.Only) == 0 {
 			opts.Only = cfg.lists["only"]
 		}

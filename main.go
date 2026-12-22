@@ -210,7 +210,10 @@ func runCheck(ctx context.Context, args []string) int {
 		}
 		opts.Postgres = scanner.Postgres{TargetVersion: v, Source: pgSource}
 	}
-	if _, err := analyze.Select(opts.Only, opts.Skip, opts.Enable); err != nil {
+	if cfg != nil {
+		opts.Own, opts.Settings = cfg.own, cfg.lists["require-settings"]
+	}
+	if _, err := analyze.Select(opts.Only, opts.Skip, opts.Enable, opts.Own...); err != nil {
 		return fail("%v", err)
 	}
 	gateEnabled, threshold := strings.TrimSpace(*failOn) != "", scanner.SeverityHigh

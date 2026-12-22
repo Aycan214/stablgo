@@ -6,6 +6,10 @@ New: [`benchmarks/`](benchmarks/README.md), a comparison with 12 other tools, wi
 the script that repeats it.
 
 - While there is no release, the GitHub Action builds stablgo from its source.
+- Rules of your own in `.stablgo.yml` (`own-rules`): a pattern, a message and a
+  severity. No code runs, so a pull request can't use them for anything else.
+- `require-settings` names the settings that every migration must set before it
+  locks a table, such as `application_name`.
 
 Compared with what a real PostgreSQL 17 does with 2,520 migrations of seven public
 projects, and then with 3,202 more of nine others, file by file. That led to:

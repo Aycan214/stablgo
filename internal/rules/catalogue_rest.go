@@ -176,7 +176,7 @@ var perfRules = []scanner.Rule{fkWithoutIndex, duplicateIndex, jsonNotJsonb, lar
 var designRules = []scanner.Rule{preferTimestamptz, preferBigintPK, preferIdentity, optIn(preferText), banChar, moneyType, tableWithoutPK, unloggedTable,
 	identifierTooLong, identifierNeedsQuotes}
 
-var processRules = []scanner.Rule{Unanalyzable, dynamicSQL, transactionNesting, uncommittedTransaction, editedAfterMerge, versionConflict, fileSkipped, needsNewer, failsOnServer, psqlMeta}
+var processRules = []scanner.Rule{Unanalyzable, dynamicSQL, transactionNesting, uncommittedTransaction, editedAfterMerge, versionConflict, fileSkipped, needsNewer, failsOnServer, psqlMeta, missingSetting}
 
 // optIn marks a rule that runs only when the project asks for it.
 func optIn(r scanner.Rule) scanner.Rule {

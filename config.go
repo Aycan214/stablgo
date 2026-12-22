@@ -5,10 +5,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Aycan214/stablgo/internal/rules"
 	"github.com/Aycan214/stablgo/internal/scanner"
 	"github.com/Aycan214/stablgo/internal/stats"
 )
@@ -24,13 +27,15 @@ type fileConfig struct {
 	values map[string]string   // scalar settings by key
 	lists  map[string][]string // only, skip
 	ignore []scanner.Suppression
+	own    []rules.Own
 	tables map[string]stats.Size // sizes written by hand
 }
 
 var (
 	configScalars = map[string]bool{"migrations": true, "pg-version": true, "base": true, "fail-on": true, "min-severity": true, "min-coverage": true, "lang": true, "require-ignore-reason": true, "compat-ignore-comments": true, "stats-file": true}
-	configLists   = map[string]bool{"only": true, "skip": true, "enable": true}
-	ignoreKeys    = map[string]bool{"rule": true, "url": true, "reason": true, "until": true}
+	configLists   = map[string]bool{"only": true, "skip": true, "enable": true, "require-settings": true}
+	// the fields of an entry, for the settings that are lists of entries
+	entryKeys = map[string][]string{"ignore": {"rule", "url", "reason", "until"}, "own-rules": {"id", "match", "message", "severity"}}
 )
 
 // loadConfig reads the config file. explicit is the --config value; without
@@ -73,11 +78,9 @@ func parseConfig(data []byte) (*fileConfig, error) {
 		if item == nil {
 			return nil
 		}
-		s, err := suppressionFrom(item)
-		if err != nil {
+		if err := cfg.addEntry(block, item); err != nil {
 			return fmt.Errorf("line %d: %w", itemLine, err)
 		}
-		cfg.ignore = append(cfg.ignore, s)
 		item = nil
 		return nil
 	}
@@ -127,9 +130,9 @@ func parseConfig(data []byte) (*fileConfig, error) {
 					return nil, fmt.Errorf("line %d: tables takes one `table: size` per line below it", n)
 				}
 				block, cfg.tables = key, map[string]stats.Size{}
-			case key == "ignore":
+			case entryKeys[key] != nil:
 				if value != "" && value != "[]" {
-					return nil, fmt.Errorf("line %d: ignore takes a list of entries (- rule: …)", n)
+					return nil, fmt.Errorf("line %d: %s takes a list of entries (- %s: …)", n, key, entryKeys[key][0])
 				}
 				block = key
 			default:
@@ -154,7 +157,7 @@ func parseConfig(data []byte) (*fileConfig, error) {
 				return nil, fmt.Errorf("line %d: %w", n, err)
 			}
 			cfg.tables[name] = size
-		case block == "ignore":
+		case entryKeys[block] != nil:
 			if strings.HasPrefix(text, "- ") || text == "-" {
 				if err := flush(); err != nil {
 					return nil, err
@@ -168,21 +171,21 @@ func parseConfig(data []byte) (*fileConfig, error) {
 					itemIndent = -1 // keys follow on the next lines
 					continue
 				}
-				if err := setItemKey(item, rest, n); err != nil {
+				if err := setItemKey(item, block, rest, n); err != nil {
 					return nil, err
 				}
 				continue
 			}
 			if item == nil {
-				return nil, fmt.Errorf("line %d: expected an ignore entry starting with -", n)
+				return nil, fmt.Errorf("line %d: expected an entry of %s starting with -", n, block)
 			}
 			if itemIndent == -1 {
 				itemIndent = indent
 			}
 			if indent != itemIndent {
-				return nil, fmt.Errorf("line %d: inconsistent indentation in ignore entry", n)
+				return nil, fmt.Errorf("line %d: inconsistent indentation in an entry of %s", n, block)
 			}
-			if err := setItemKey(item, text, n); err != nil {
+			if err := setItemKey(item, block, text, n); err != nil {
 				return nil, err
 			}
 		default:
@@ -195,16 +198,56 @@ func parseConfig(data []byte) (*fileConfig, error) {
 	return cfg, nil
 }
 
-func setItemKey(item map[string]string, text string, n int) error {
+func setItemKey(item map[string]string, block, text string, n int) error {
 	key, value, ok := splitKey(text)
 	if !ok {
 		return fmt.Errorf("line %d: expected `key: value`", n)
 	}
-	if !ignoreKeys[key] {
-		return fmt.Errorf("line %d: unknown ignore field %q (use rule, url, reason, until)", n, key)
+	if !slices.Contains(entryKeys[block], key) {
+		return fmt.Errorf("line %d: unknown %s field %q (use %s)", n, block, key, strings.Join(entryKeys[block], ", "))
 	}
 	item[key] = unquote(value)
 	return nil
+}
+
+func (cfg *fileConfig) addEntry(block string, item map[string]string) error {
+	if block == "own-rules" {
+		r, err := ownRule(item)
+		if err == nil && slices.ContainsFunc(cfg.own, func(o rules.Own) bool { return o.ID == r.ID }) {
+			err = fmt.Errorf("the rule %s is there twice", r.ID)
+		}
+		cfg.own = append(cfg.own, r)
+		return err
+	}
+	s, err := suppressionFrom(item)
+	cfg.ignore = append(cfg.ignore, s)
+	return err
+}
+
+var ownID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+func ownRule(item map[string]string) (rules.Own, error) {
+	id := strings.TrimPrefix(item["id"], rules.OwnPrefix)
+	if !ownID.MatchString(id) {
+		return rules.Own{}, fmt.Errorf("a rule needs an id of small letters, digits and hyphens, got %q", item["id"])
+	}
+	if item["match"] == "" || item["message"] == "" {
+		return rules.Own{}, fmt.Errorf("the rule %s needs match (a regular expression) and message", id)
+	}
+	match, err := regexp.Compile("(?i)" + item["match"])
+	if err != nil {
+		return rules.Own{}, fmt.Errorf("the rule %s: %w", id, err)
+	}
+	if match.MatchString("") {
+		return rules.Own{}, fmt.Errorf("the rule %s matches everything", id)
+	}
+	severity := scanner.SeverityMedium
+	if v := item["severity"]; v != "" {
+		if severity, err = scanner.ParseSeverity(v); err != nil {
+			return rules.Own{}, fmt.Errorf("the rule %s: %w", id, err)
+		}
+	}
+	return rules.Own{Match: match, Rule: scanner.Rule{ID: rules.OwnPrefix + id, Category: scanner.CategoryProcess, Title: item["message"], Severity: severity}}, nil
 }
 
 func suppressionFrom(item map[string]string) (scanner.Suppression, error) {
@@ -287,8 +330,8 @@ func applyConfig(fs *flag.FlagSet, cfg *fileConfig) error {
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 	apply := func(key, value string) error {
-		if key == "migrations" || set[key] {
-			return nil // a path of its own, or the command line wins
+		if key == "migrations" || key == "require-settings" || set[key] {
+			return nil // they have no flag, or the command line wins
 		}
 		if err := fs.Set(key, value); err != nil {
 			return fmt.Errorf("%s: %s: %v", cfg.path, key, err)
