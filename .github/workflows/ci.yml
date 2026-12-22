@@ -156,6 +156,10 @@ jobs:
         run: |
           curl -fsSL -o code.tar.gz "https://update.code.visualstudio.com/latest/linux-x64/stable"
           tar xzf code.tar.gz
+          # Ubuntu lets no ordinary program make its own sandbox; VS Code's
+          # helper may, once it belongs to root.
+          sudo chown root:root VSCode-linux-x64/chrome-sandbox
+          sudo chmod 4755 VSCode-linux-x64/chrome-sandbox
           CODE="$PWD/VSCode-linux-x64/code" STABLGO="$RUNNER_TEMP/stablgo" timeout 180 xvfb-run -a bash editors/vscode/test/run.sh
 
   action:
