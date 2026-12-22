@@ -28,6 +28,9 @@ projects, and then with 3,202 more of nine others, file by file. That led to:
 - A file that leaves Drizzle's transaction with `COMMIT` may build indexes
   concurrently; stablgo warned of every one of them. `BEGIN` and `COMMIT` that do
   no harm there are a note.
+- When two or more earlier migrations build an index concurrently although the
+  tool opens a transaction, and others came after them, the project has its own way
+  to run such files. One more of them is a note, not an alarm.
 - `DEFAULT "Status"('open')` on an enum column is a cast and rewrites nothing.
 
 PostgreSQL 18 is understood, not only read:

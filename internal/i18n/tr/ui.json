@@ -72,6 +72,7 @@
     "%s: a larger value makes the migration fail": "%s: sığmayan bir değer migration'ın hata vermesine yol açar",
     "%s: a value that isn't valid for the new type makes the migration fail": "%s: yeni tipe uymayan bir değer migration'ın hata vermesine yol açar",
     "%s: part of the value is silently lost": "%s: değerin bir kısmı sessizce kaybolur",
+    "; %d earlier migrations do the same, so this project seems to run them another way": "; daha önceki %d migration da aynısını yapıyor, yani bu proje onları başka bir yolla çalıştırıyor gibi görünüyor",
     "'%s' was added earlier in this transaction": "'%s' bu transaction'da daha önce eklendi",
     "(new file)": "(yeni dosya)",
     ", %s writes per second": ", saniyede %s yazma",

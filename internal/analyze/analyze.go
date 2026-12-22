@@ -184,6 +184,7 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 	defer ahead.stop()
 	var checked []*checkedFile
 	tools := map[string]bool{}
+	ownRunner := map[string]int{} // by tool: earlier files that it alone could not run
 	for _, file := range set.Files {
 		if ctx.Err() != nil {
 			rep.Interrupted = true
@@ -207,6 +208,9 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 					continue
 				}
 				cat.Apply(s.Node, file.Path)
+			}
+			if rules.NeedsOwnRunner(file, parsed) {
+				ownRunner[file.Tool]++
 			}
 			continue
 		}
@@ -233,6 +237,10 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 		checker := rules.NewFile(file, parsed, cat, version, versionKnown, thisDeploy)
 		checker.SetStats(opts.Stats)
 		checker.SetProject(opts.Own, opts.Settings)
+		checker.SetEarlier(ownRunner[file.Tool])
+		if opts.Base == "" && rules.NeedsOwnRunner(file, parsed) {
+			ownRunner[file.Tool]++
+		}
 		if !versionKnown && rep.Postgres.Source == set.Server.From {
 			checker.SetVersionFile(set.Server.From)
 		}

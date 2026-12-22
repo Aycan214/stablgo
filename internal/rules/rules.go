@@ -86,6 +86,8 @@ type File struct {
 	nested           bool            // the file's BEGIN stands inside the tool's transaction
 	left             bool            // a COMMIT of the file has ended the tool's transaction
 
+	earlier int // earlier migrations that the tool alone could not run
+
 	own    []Own    // the project's rules
 	wanted []string // the settings it asks for
 	// reportedTimeout keeps missing-lock-timeout to one finding per file.

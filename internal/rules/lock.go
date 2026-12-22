@@ -53,7 +53,7 @@ func (f *File) checkLocks() {
 	if value := f.usesAdded(); value != "" {
 		a := pgmodel.Action{Name: value}
 		_, certain := f.transaction()
-		f.report(enumAddValue, a, i18n.Tf("'%s' was added earlier in this transaction", value), sure(certain))
+		f.report(enumAddValue, a, i18n.Tf("'%s' was added earlier in this transaction", value), func(x *scanner.Finding) { sure(certain)(x); f.ownRunner(x) })
 	}
 	f.checkLongHold()
 	f.checkLockTimeout()
@@ -160,7 +160,7 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 				a.Unsure = i18n.T("Prisma 7.4 and later run every statement on its own, and this project doesn't say which version it uses")
 			}
 			f.report(concurrentInMultiStatement, a, i18n.Tf("%s runs this file's %d statements together", sources.ToolName(f.src.Tool), f.together()),
-				func(x *scanner.Finding) { x.Fix = f.fixAlone() })
+				func(x *scanner.Finding) { x.Fix = f.fixAlone(); f.ownRunner(x) })
 		} else {
 			evidence := i18n.T("inside BEGIN … COMMIT")
 			if !f.explicit {
@@ -169,6 +169,7 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 			f.report(concurrentInTransaction, a, evidence, func(x *scanner.Finding) {
 				sure(certain)(x)
 				x.Fix = f.fixAlone()
+				f.ownRunner(x)
 			})
 		}
 	}

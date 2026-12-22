@@ -12,6 +12,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/Aycan214/stablgo/internal/catalog"
+	"github.com/Aycan214/stablgo/internal/i18n"
+	"github.com/Aycan214/stablgo/internal/scanner"
 	"github.com/Aycan214/stablgo/internal/sources"
 	"github.com/Aycan214/stablgo/internal/sqlparse"
 )
@@ -57,16 +59,7 @@ func (f *File) track() {
 	node := f.stmt.Node
 	switch n := node.GetNode().(type) {
 	case *pg.Node_TransactionStmt:
-		switch n.TransactionStmt.GetKind() {
-		case pg.TransactionStmtKind_TRANS_STMT_BEGIN, pg.TransactionStmtKind_TRANS_STMT_START:
-			f.explicit, f.began, f.nested = true, f.index, f.toolsTransaction()
-		case pg.TransactionStmtKind_TRANS_STMT_COMMIT, pg.TransactionStmtKind_TRANS_STMT_ROLLBACK, pg.TransactionStmtKind_TRANS_STMT_PREPARE:
-			// Drizzle sends one statement after the other, so what follows is on
-			// its own. The others send the file as a whole, and PostgreSQL puts
-			// the rest of it into a transaction again.
-			f.left = f.left || (!f.explicit || f.nested) && f.src.Tool == "drizzle"
-			f.endTransaction()
-		}
+		f.beginOrEnd(n.TransactionStmt.GetKind())
 	case *pg.Node_VariableSetStmt:
 		s := n.VariableSetStmt
 		value := ""
@@ -101,6 +94,59 @@ func (f *File) track() {
 				}
 			}
 		}
+	}
+}
+
+func (f *File) beginOrEnd(kind pg.TransactionStmtKind) {
+	switch kind {
+	case pg.TransactionStmtKind_TRANS_STMT_BEGIN, pg.TransactionStmtKind_TRANS_STMT_START:
+		f.explicit, f.began, f.nested = true, f.index, f.toolsTransaction()
+	case pg.TransactionStmtKind_TRANS_STMT_COMMIT, pg.TransactionStmtKind_TRANS_STMT_ROLLBACK, pg.TransactionStmtKind_TRANS_STMT_PREPARE:
+		// Drizzle sends one statement after the other, so what follows is on
+		// its own. The others send the file as a whole, and PostgreSQL puts
+		// the rest of it into a transaction again.
+		f.left = f.left || (!f.explicit || f.nested) && f.src.Tool == "drizzle"
+		f.endTransaction()
+	}
+}
+
+// NeedsOwnRunner reports whether PostgreSQL would refuse the file if the tool ran
+// it as usual: it builds an index concurrently inside the tool's transaction.
+// When such a file has been followed by others, the project runs it differently.
+func NeedsOwnRunner(src sources.File, parsed *sqlparse.File) bool {
+	f := &File{src: src, parsed: parsed, section: -1}
+	for i, s := range parsed.Statements {
+		if s.Err != nil {
+			continue
+		}
+		f.index, f.stmt = i, s
+		if _, section := src.ModeAt(s.Start); section != f.section {
+			f.section = section
+			f.endTransaction()
+		}
+		f.beginOrEnd(s.Node.GetTransactionStmt().GetKind())
+		if in, _ := f.transaction(); in && !f.explicit && isConcurrent(s.Node) {
+			return true
+		}
+	}
+	return false
+}
+
+func isConcurrent(n *pg.Node) bool {
+	return n.GetIndexStmt().GetConcurrent() || n.GetDropStmt().GetConcurrent() ||
+		slices.ContainsFunc(n.GetReindexStmt().GetParams(), func(p *pg.Node) bool { return p.GetDefElem().GetDefname() == "concurrently" })
+}
+
+// SetEarlier says how many earlier migrations need a runner of their own, see
+// NeedsOwnRunner.
+func (f *File) SetEarlier(n int) { f.earlier = n }
+
+// ownRunner turns a finding about the tool's transaction into a note when the
+// history shows that the project has its own way for such files.
+func (f *File) ownRunner(x *scanner.Finding) {
+	if f.earlier >= 2 && !f.explicit {
+		x.Severity, x.Confidence, x.Fix = scanner.SeverityLow, scanner.ConfidenceReview, nil
+		x.Evidence += i18n.Tf("; %d earlier migrations do the same, so this project seems to run them another way", f.earlier)
 	}
 }
 

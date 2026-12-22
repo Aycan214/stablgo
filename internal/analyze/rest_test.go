@@ -2,8 +2,10 @@ package analyze
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -257,6 +259,39 @@ func TestLeavingTheToolsTransaction(t *testing.T) {
 		if strings.Join(got, " ") != c.want {
 			t.Errorf("%s: %s\n  got  %q\n  want %q", c.tool, c.sql, got, c.want)
 		}
+	}
+}
+
+// PostgreSQL refuses such a file always. When others came after two of them, the
+// project has its own way to run them, and one more is no news.
+func TestTheProjectRunsItAnotherWay(t *testing.T) {
+	file := func(n int, sql string) sources.File {
+		return sources.File{Path: fmt.Sprintf("%d.sql", n), Abs: fmt.Sprintf("/%d.sql", n), Tool: "drizzle", Sections: []sources.Section{{Mode: sources.TxFile}}, SQL: sql}
+	}
+	index := func(n int) string { return fmt.Sprintf("CREATE INDEX CONCURRENTLY i%d ON orders (c%d);", n, n) }
+	severities := func(opts Options, files ...sources.File) string {
+		rep, err := Run(context.Background(), sources.Set{Files: files}, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range rep.Findings {
+			if strings.HasPrefix(f.RuleID, "lock.concurrent-in") {
+				out = append(out, f.URL+" "+f.Severity.String())
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, ", ")
+	}
+	all := []sources.File{file(1, index(1)), file(2, "SELECT 1;"), file(3, index(3)), file(4, index(4)), file(5, "BEGIN;"+index(5)+"COMMIT;")}
+	if got := severities(Options{}, all...); got != "1.sql high, 3.sql high, 4.sql low, 5.sql high" {
+		t.Errorf("whole folder: %q", got) // the last one has a transaction of its own
+	}
+	if got := severities(Options{Base: "main", Changed: map[string]bool{"/4.sql": true}}, all[:4]...); got != "4.sql low" {
+		t.Errorf("one new file: %q", got)
+	}
+	if got := severities(Options{Base: "main", Changed: map[string]bool{"/1.sql": true, "/3.sql": true, "/4.sql": true}}, all[:4]...); got != "1.sql high, 3.sql high, 4.sql high" {
+		t.Errorf("three new files that never ran: %q", got)
 	}
 }
 
