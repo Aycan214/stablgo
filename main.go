@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -51,6 +52,10 @@ func main() {
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
 
 func run(args []string) int {
+	// A check is over before collecting its garbage would pay off. The servers
+	// for editors and agents go back to Go's own setting.
+	debug.SetGCPercent(400)
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

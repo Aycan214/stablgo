@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 
 	"github.com/Aycan214/stablgo/internal/i18n"
 	"github.com/Aycan214/stablgo/internal/lsp"
@@ -47,6 +48,7 @@ func runServer(ctx context.Context, name string, args []string) int {
 	if isTerminal(os.Stdin) {
 		fmt.Fprintf(os.Stderr, "stablgo %s waits for a program to talk to it. See stablgo %s -h; Ctrl+C stops it.\n", name, name)
 	}
+	debug.SetGCPercent(100)
 	run := lsp.Run
 	if name == "mcp" {
 		run = mcp.Run

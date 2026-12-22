@@ -158,6 +158,8 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 	}
 	names := rules.NewNames(set.Files, func(f sources.File) bool { return changedPaths[f.Path] },
 		func(f sources.File) bool { return opts.Edited[f.Abs] }, opts.Base != "")
+	ahead := parseAhead(set.Files)
+	defer ahead.stop()
 	var checked []*checkedFile
 	tools := map[string]bool{}
 	for _, file := range set.Files {
@@ -165,7 +167,7 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 			rep.Interrupted = true
 			break
 		}
-		parsed, err := file.Parse()
+		parsed, err := ahead.next()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", file.Path, err)
 		}

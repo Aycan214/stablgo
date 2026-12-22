@@ -203,6 +203,12 @@ func (e *engine) put(in *instance) {
 var errMemory = errors.New("the SQL parser ran out of memory or returned an invalid address")
 
 func (in *instance) call(name string, args ...uint64) (uint64, error) {
+	if strings.HasPrefix(name, "pg_query_") {
+		// wazero copies the whole stack of a function whenever PostgreSQL
+		// prepares to catch an error, and a stack that one deep statement has
+		// made big stays big. A new function starts with a small one.
+		delete(in.fn, name)
+	}
 	f := in.fn[name]
 	if f == nil {
 		if f = in.mod.ExportedFunction(name); f == nil {

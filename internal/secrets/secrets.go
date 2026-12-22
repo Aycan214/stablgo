@@ -31,18 +31,42 @@ var (
 )
 
 // tokens are credentials that are recognizable by their form alone.
+//
+// Reading a text with all of them takes longer than PostgreSQL's parser needs
+// for it, so each one names the words without which it can't match.
 var tokens = []struct {
-	kind string
-	re   *regexp.Regexp
+	kind  string
+	words []string
+	re    *regexp.Regexp
 }{
-	{"AWS access key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)},
-	{"GitHub token", regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})`)},
-	{"Stripe key", regexp.MustCompile(`\b(?:sk|rk)_live_[A-Za-z0-9]{16,}`)},
-	{"Slack token", regexp.MustCompile(`\bxox[abeoprs]-[A-Za-z0-9-]{10,}`)},
-	{"Google API key", regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`)},
-	{"OpenAI or Anthropic key", regexp.MustCompile(`\bsk-(?:ant-|proj-)[A-Za-z0-9_-]{20,}`)},
-	{"private key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[^-]*(?:-----END [A-Z ]*PRIVATE KEY-----)?`)},
-	{"JSON web token", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
+	{"AWS access key", []string{"AKIA", "ASIA"}, regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)},
+	{"GitHub token", []string{"gh", "github_pat_"}, regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})`)},
+	{"Stripe key", []string{"k_live_"}, regexp.MustCompile(`\b(?:sk|rk)_live_[A-Za-z0-9]{16,}`)},
+	{"Slack token", []string{"xox"}, regexp.MustCompile(`\bxox[abeoprs]-[A-Za-z0-9-]{10,}`)},
+	{"Google API key", []string{"AIza"}, regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`)},
+	{"OpenAI or Anthropic key", []string{"sk-"}, regexp.MustCompile(`\bsk-(?:ant-|proj-)[A-Za-z0-9_-]{20,}`)},
+	{"private key", []string{"PRIVATE KEY"}, regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[^-]*(?:-----END [A-Z ]*PRIVATE KEY-----)?`)},
+	{"JSON web token", []string{"eyJ"}, regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
+}
+
+func contains(sql string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(sql, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// saysPassword reports whether the word can be in sql, in any case. To a
+// regular expression that ignores case, ſ is an s as well.
+func saysPassword(sql string) bool {
+	for i := 4; i+4 <= len(sql); i++ {
+		if sql[i]|0x20 == 'w' && strings.EqualFold(sql[i-4:i+4], "password") {
+			return true
+		}
+	}
+	return strings.Contains(sql, "ſ")
 }
 
 // passwords finds PASSWORD 'x', as the positions FindSubmatchIndex returns. In
@@ -128,12 +152,18 @@ func (q *quoteReader) closes(i int) bool {
 
 // Redact replaces every credential in sql with ***.
 func Redact(sql string) string {
-	sql = redactPasswords(sql)
-	sql = passwordDollar.ReplaceAllString(sql, `$1$2'***'`)
-	sql = passwordParam.ReplaceAllString(sql, `$1***`)
-	sql = passwordURL.ReplaceAllString(sql, `$1***@`)
+	if saysPassword(sql) {
+		sql = redactPasswords(sql)
+		sql = passwordDollar.ReplaceAllString(sql, `$1$2'***'`)
+		sql = passwordParam.ReplaceAllString(sql, `$1***`)
+	}
+	if strings.Contains(sql, "://") {
+		sql = passwordURL.ReplaceAllString(sql, `$1***@`)
+	}
 	for _, t := range tokens {
-		sql = t.re.ReplaceAllString(sql, "***")
+		if contains(sql, t.words) {
+			sql = t.re.ReplaceAllString(sql, "***")
+		}
 	}
 	return sql
 }
@@ -147,27 +177,31 @@ func Find(sql string) []Found {
 			out = append(out, Found{Kind: "password", Hash: hash.MatchString(value)})
 		}
 	}
-	end := 0
-	for _, m := range passwords(sql) {
-		if m[6] < end {
-			continue
-		}
-		end = m[7]
-		add(strings.Trim(strings.TrimLeft(sql[m[6]:m[7]], "eE"), "'"))
-	}
-	for _, m := range passwordDollar.FindAllStringSubmatch(sql, -1) {
-		add(m[4])
-	}
-	for _, re := range []*regexp.Regexp{passwordParam, passwordURL} {
-		for _, m := range re.FindAllStringSubmatch(sql, -1) {
-			if re == passwordURL && strings.Contains(m[2], "/") {
-				continue // https://host:8080/a@b has a port and a path
+	if saysPassword(sql) {
+		end := 0
+		for _, m := range passwords(sql) {
+			if m[6] < end {
+				continue
 			}
+			end = m[7]
+			add(strings.Trim(strings.TrimLeft(sql[m[6]:m[7]], "eE"), "'"))
+		}
+		for _, m := range passwordDollar.FindAllStringSubmatch(sql, -1) {
+			add(m[4])
+		}
+		for _, m := range passwordParam.FindAllStringSubmatch(sql, -1) {
 			add(m[2])
 		}
 	}
+	if strings.Contains(sql, "://") {
+		for _, m := range passwordURL.FindAllStringSubmatch(sql, -1) {
+			if !strings.Contains(m[2], "/") { // https://host:8080/a@b has a port and a path
+				add(m[2])
+			}
+		}
+	}
 	for _, t := range tokens {
-		if t.re.MatchString(sql) {
+		if contains(sql, t.words) && t.re.MatchString(sql) {
 			out = append(out, Found{Kind: t.kind})
 		}
 	}
