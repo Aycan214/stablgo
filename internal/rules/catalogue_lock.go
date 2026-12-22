@@ -114,7 +114,7 @@ var (
 	concurrentIfNotExists = lock("concurrent-if-not-exists", scanner.SeverityMedium,
 		"IF NOT EXISTS can keep a broken index",
 		"If a concurrent build fails, it leaves an invalid index with this name behind. When the migration runs again, IF NOT EXISTS sees the name, skips the build and the migration counts as done. Queries never use the broken index, a UNIQUE one guarantees nothing, and every write still pays for it.",
-		"Drop the index first with DROP INDEX CONCURRENTLY IF EXISTS, then create it without IF NOT EXISTS.",
+		"Drop the index first with DROP INDEX CONCURRENTLY IF EXISTS, then create it without IF NOT EXISTS. If you build it in production by hand before the deploy, IF NOT EXISTS is right: check that the index is valid and accept the finding.",
 		"sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY", []string{"slow-queries", "slow-writes"},
 		ids{"pgfence": "create-index-concurrent-if-not-exists"})
 	concurrentStatementTimeout = lock("concurrent-short-statement-timeout", scanner.SeverityMedium,

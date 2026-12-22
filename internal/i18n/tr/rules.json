@@ -338,7 +338,7 @@
     "lock.concurrent-if-not-exists": {
       "title": "IF NOT EXISTS bozuk indeksi gizleyebilir",
       "description": "Eşzamanlı kurulum yarıda kalırsa geride aynı adla geçersiz bir indeks bırakır. Migration yeniden çalışınca IF NOT EXISTS adı görür, kurulumu atlar ve migration tamamlanmış sayılır. Sorgular bozuk indeksi hiç kullanmaz, UNIQUE olanı hiçbir şeyi garanti etmez, her yazma ise bedelini öder.",
-      "remediation": "Önce indeksi DROP INDEX CONCURRENTLY IF EXISTS ile silin, sonra IF NOT EXISTS olmadan oluşturun."
+      "remediation": "Önce indeksi DROP INDEX CONCURRENTLY IF EXISTS ile silin, sonra IF NOT EXISTS olmadan oluşturun. İndeksi deploy'dan önce canlıda elle kuruyorsanız IF NOT EXISTS doğrudur: indeksin geçerli olduğunu kontrol edip bulguyu kabul edin."
     },
     "compat.drop-breaks-running-app": {
       "title": "Çalışan uygulamanın kullanıyor olabileceği bir view ya da fonksiyon siliniyor",
