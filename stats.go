@@ -39,15 +39,33 @@ func tableSizes(ctx context.Context, file, url string, cfg *fileConfig) (*stats.
 			return nil, err
 		}
 	}
-	if cfg != nil && len(cfg.tables) > 0 {
-		if s == nil {
-			s = &stats.Stats{Source: cfg.path}
-		}
-		for name, size := range cfg.tables {
-			s.Hint(name, size)
-		}
+	return withHints(s, cfg), nil
+}
+
+// withHints adds the sizes that the config names.
+func withHints(s *stats.Stats, cfg *fileConfig) *stats.Stats {
+	if cfg == nil || len(cfg.tables) == 0 {
+		return s
 	}
-	return s, nil
+	if s == nil {
+		s = &stats.Stats{Source: cfg.path}
+	}
+	for name, size := range cfg.tables {
+		s.Hint(name, size)
+	}
+	return s
+}
+
+// savedSizes is tableSizes without a database.
+func savedSizes(file string, cfg *fileConfig) (*stats.Stats, error) {
+	if file == "" {
+		return withHints(nil, cfg), nil
+	}
+	s, err := stats.Load(file)
+	if err != nil {
+		return nil, fmt.Errorf("stats-file: %w", err)
+	}
+	return withHints(s, cfg), nil
 }
 
 // runStats saves the table sizes of a database, or prints the query for people

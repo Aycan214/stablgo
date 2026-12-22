@@ -135,6 +135,29 @@ jobs:
           jq -e '.trace.statements > 0 and .trace.failed == 0' smoke-trace/stablgo-report.json
           test -z "$(docker ps --all --quiet --filter label=stablgo=trace)"
 
+  editor:
+    # The VS Code extension, in a real VS Code.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+
+      - run: go build -o "$RUNNER_TEMP/stablgo" .
+
+      - name: Build the extension
+        working-directory: editors/vscode
+        run: npm ci && npm run package
+
+      - name: Test it
+        run: |
+          curl -fsSL -o code.tar.gz "https://update.code.visualstudio.com/latest/linux-x64/stable"
+          tar xzf code.tar.gz
+          CODE="$PWD/VSCode-linux-x64/code" STABLGO="$RUNNER_TEMP/stablgo" timeout 180 xvfb-run -a bash editors/vscode/test/run.sh
+
   action:
     # The GitHub Action (action.yml) itself, with a binary built here.
     runs-on: ubuntu-latest

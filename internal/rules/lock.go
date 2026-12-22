@@ -11,8 +11,8 @@ import (
 	"github.com/Aycan214/stablgo/internal/sources"
 )
 
-// wait describes who waits for a lock, and for how long.
-func wait(e pgmodel.Effect) string {
+// Wait describes who waits for a lock, and for how long.
+func Wait(e pgmodel.Effect) string {
 	if e.Blocks.Reads {
 		switch e.Work {
 		case pgmodel.Scan:
@@ -74,7 +74,7 @@ func (f *File) checkAction(a pgmodel.Action) {
 		return
 	}
 	e := a.Effects[0]
-	evidence := wait(e)
+	evidence := Wait(e)
 	if a.Reason != "" {
 		evidence += " (" + a.Reason + ")"
 	}
@@ -128,7 +128,7 @@ func (f *File) checkAction(a pgmodel.Action) {
 			if f.cat.TableNamed(a.Effects[i].Object).Checked() {
 				a.Unsure = i18n.T("the scan is skipped only if the CHECK constraint matches the partition's bounds")
 			}
-			f.report(attachPartitionScan, a, wait(a.Effects[i]), func(x *scanner.Finding) { x.Object, x.Lock = a.Effects[i].Object, a.Effects[i].Lock.String() })
+			f.report(attachPartitionScan, a, Wait(a.Effects[i]), func(x *scanner.Finding) { x.Object, x.Lock = a.Effects[i].Object, a.Effects[i].Lock.String() })
 		}
 	case "alter-table.detach-partition":
 		if f.version >= 14 {

@@ -1,0 +1,39 @@
+{
+  "name": "stablgo",
+  "displayName": "stablgo: safe PostgreSQL migrations",
+  "description": "Shows which locks a migration takes, what could go wrong, and rewrites it so it doesn't.",
+  "version": "0.1.0",
+  "publisher": "larch-studios",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/Aycan214/stablgo", "directory": "editors/vscode" },
+  "engines": { "vscode": "^1.91.0" },
+  "categories": ["Linters", "Programming Languages"],
+  "keywords": ["postgresql", "postgres", "migration", "sql", "lock"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["onLanguage:sql", "onLanguage:postgres", "workspaceContains:.stablgo.yml"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true, "description": "stablgo only reads SQL files. The program it starts can't be chosen by the workspace." },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [{ "command": "stablgo.restart", "title": "stablgo: Restart" }],
+    "configuration": {
+      "title": "stablgo",
+      "properties": {
+        "stablgo.path": { "type": "string", "default": "", "scope": "machine", "description": "The stablgo program. Empty finds it on the PATH." },
+        "stablgo.base": { "type": "string", "default": "auto", "scope": "resource", "description": "The branch that holds the deployed migrations, such as origin/main. Migrations on it are only marked faintly, since nobody can change them anymore. \"auto\" finds it, \"none\" treats every migration as new." },
+        "stablgo.pgVersion": { "type": "string", "default": "", "scope": "resource", "description": "The PostgreSQL major version the migrations run on, such as 16. Empty takes it from .stablgo.yml or the project's files." },
+        "stablgo.lang": { "type": "string", "enum": ["", "en", "tr"], "enumDescriptions": ["As in .stablgo.yml, or English", "English", "Türkçe"], "default": "", "scope": "resource", "description": "Language of the messages." }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.js",
+    "package": "npm run build && vsce package --no-dependencies --out dist/stablgo.vsix"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "vscode-languageclient": "12.0.0"
+  }
+}

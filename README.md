@@ -128,6 +128,73 @@ stablgo db/migrations --base main --trace
 This runs the SQL of your migrations, so use it only for migrations you trust. A
 pull request can't switch it on: the config file has no setting for it.
 
+## In your editor
+
+`stablgo lsp` is a language server. While you type, it shows
+
+- the findings, on the statement they belong to;
+- the lock next to each statement that others would wait for, and the details
+  when you point at it;
+- quick fixes: make this statement safe, make the whole migration safe, or
+  accept the finding with a reason. A step that needs a migration of its own gets
+  one.
+
+It knows the migrations around the file, saved or not. Those that are on your
+main branch already are only marked faintly, because nobody can change them
+anymore.
+
+**VS Code:** the extension is in [`editors/vscode`](editors/vscode). Build it with
+`npm ci && npm run package` and install `dist/stablgo.vsix`.
+
+**Neovim** (0.11 or newer):
+
+```lua
+vim.lsp.config('stablgo', { cmd = { 'stablgo', 'lsp' }, filetypes = { 'sql' }, root_markers = { '.stablgo.yml', '.git' } })
+vim.lsp.enable('stablgo')
+```
+
+**Helix** (`languages.toml`):
+
+```toml
+[language-server.stablgo]
+command = "stablgo"
+args = ["lsp"]
+
+[[language]]
+name = "sql"
+language-servers = ["stablgo"]
+```
+
+Settings go into `initializationOptions`: `base` (the branch with the deployed
+migrations; found by itself), `pgVersion` and `lang`. The rest comes from
+`.stablgo.yml`.
+
+## For coding agents
+
+`stablgo mcp` is an MCP server, so an agent can check a migration before it
+writes one:
+
+```sh
+claude mcp add stablgo -- stablgo mcp
+```
+
+Other agents take the same command in their own settings:
+
+```json
+{ "mcpServers": { "stablgo": { "command": "stablgo", "args": ["mcp"] } } }
+```
+
+| Tool | What it does |
+|---|---|
+| `check_sql` | checks SQL that isn't in a file yet against the project's schema |
+| `check_migrations` | checks a file or a folder |
+| `fix_migration` | returns the safe version, as complete files |
+| `explain_rule` | explains a rule and names its sources |
+
+It only reads the project's SQL files. It never writes a file, connects to a
+database or runs SQL, and it tells the agent to leave the decision about unclear
+findings to you.
+
 ## Accepting a finding
 
 ```sql

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -53,6 +54,38 @@ type Set struct {
 	Foreign []Foreign
 	// Server is the PostgreSQL version that the project's files name.
 	Server Server
+	edited map[string]string // text that replaces a file, by absolute path
+}
+
+// Read returns a file of the set as it is on disk, or as it was edited.
+func (s Set) Read(abs string) (string, error) {
+	if text, ok := s.edited[abs]; ok {
+		return text, nil
+	}
+	data, err := os.ReadFile(abs)
+	return string(data), err
+}
+
+// Draft adds SQL that has no file yet as the last migration. It runs the way
+// most of the project's migrations run.
+func (s Set) Draft(name, sql string) Set {
+	f := File{Path: name, Abs: name, Tool: "sql", SQL: sql, Sections: []Section{{Mode: TxUnknown}}}
+	if n := len(s.Files); n > 0 {
+		last := s.Files[n-1]
+		f.Tool = last.Tool
+		votes := map[TxMode]int{}
+		for _, o := range s.Files {
+			if o.Tool == last.Tool && len(o.Sections) > 0 {
+				mode := o.Sections[0].Mode
+				if votes[mode]++; votes[mode] > votes[f.Sections[0].Mode] || f.Sections[0].Mode == TxUnknown {
+					f.Sections[0].Mode, f.TxUnsure = mode, o.TxUnsure
+				}
+			}
+		}
+	}
+	out := s
+	out.Files = append(slices.Clone(s.Files), f)
+	return out
 }
 
 // ErrNoFiles means there was nothing to check, which is never a pass.
@@ -142,7 +175,9 @@ func (s Set) Edit(edits map[string]string) Set {
 		identify(&f, abs, exists, prisma)
 		return f
 	}
-	out := Set{Undo: s.Undo, Foreign: s.Foreign, Server: s.Server}
+	out := Set{Undo: s.Undo, Foreign: s.Foreign, Server: s.Server, edited: map[string]string{}}
+	maps.Copy(out.edited, s.edited)
+	maps.Copy(out.edited, edits)
 	seen := map[string]bool{}
 	for _, f := range s.Files {
 		if _, edited := edits[f.Abs]; edited {
@@ -160,6 +195,15 @@ func (s Set) Edit(edits map[string]string) Set {
 	sortForTools(out.Files)
 	markSkipped(out.Files, exists)
 	return out
+}
+
+// Resolve returns the absolute path with links resolved, as File.Abs has it. The
+// file itself need not exist.
+func Resolve(p string) string {
+	if _, err := os.Lstat(p); err != nil {
+		return filepath.Join(resolve(filepath.Dir(p)), filepath.Base(p))
+	}
+	return resolve(p)
 }
 
 func resolve(p string) string {

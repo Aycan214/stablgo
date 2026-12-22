@@ -27,6 +27,13 @@ the analysis.
   them, and the order of Prisma, Atlas, dbmate and Supabase migrations, which
   those tools compare as text.
 
+New: `stablgo lsp`, a language server with findings while you type, the lock next
+to each statement, and quick fixes that can add a migration. There is an
+extension for VS Code in `editors/vscode`.
+
+New: `stablgo mcp`, an MCP server that lets coding agents check SQL before they
+write a migration. It speaks the 2026-07-28 revision and those before it.
+
 stablgo finds out more by itself:
 
 - The PostgreSQL version comes from the project if you don't give one: from

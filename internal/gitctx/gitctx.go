@@ -66,6 +66,22 @@ func Changed(ctx context.Context, dir, base string) (*Changes, error) {
 	return out, nil
 }
 
+// MainBranch finds the branch that others merge into: the one the remote calls
+// its default, or main or master. It returns "" outside of a repository.
+func MainBranch(ctx context.Context, dir string) string {
+	if out, err := git(ctx, dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		if name := strings.TrimSpace(out); name != "" {
+			return name
+		}
+	}
+	for _, name := range []string{"origin/main", "origin/master", "main", "master"} {
+		if _, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", name+"^{commit}"); err == nil {
+			return name
+		}
+	}
+	return ""
+}
+
 func git(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	var stdout, stderr bytes.Buffer

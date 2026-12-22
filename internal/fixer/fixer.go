@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -30,6 +29,9 @@ type Change struct {
 	Old  string // "" for a new file
 	New  string
 }
+
+// Abs is the absolute path of the file.
+func (c Change) Abs() string { return c.abs }
 
 // Created reports whether the file doesn't exist yet.
 func (c Change) Created() bool { return c.Old == "" }
@@ -53,14 +55,19 @@ const maxRounds = 6
 // Build works out the changes for the migrations that are not deployed yet,
 // which are the ones editable says yes to.
 func Build(ctx context.Context, set sources.Set, opts analyze.Options, editable func(sources.File) bool) (*Plan, error) {
-	b := &builder{ctx: ctx, set: set, opts: opts, editable: editable, edits: map[string]string{}, raw: map[string]string{}, refused: map[string]string{}}
+	return BuildSome(ctx, set, opts, editable, func(scanner.Finding) bool { return true })
+}
+
+// BuildSome is Build for the findings that wanted accepts.
+func BuildSome(ctx context.Context, set sources.Set, opts analyze.Options, editable func(sources.File) bool, wanted func(scanner.Finding) bool) (*Plan, error) {
+	b := &builder{ctx: ctx, wanted: wanted, set: set, opts: opts, editable: editable, edits: map[string]string{}, raw: map[string]string{}, refused: map[string]string{}}
 	for _, f := range set.Files {
 		if editable(f) {
-			data, err := os.ReadFile(f.Abs)
+			text, err := set.Read(f.Abs)
 			if err != nil {
 				return nil, err
 			}
-			b.raw[f.Abs] = string(data)
+			b.raw[f.Abs] = text
 		}
 	}
 	b.use(b.edits)
@@ -98,6 +105,7 @@ type builder struct {
 	set      sources.Set
 	opts     analyze.Options
 	editable func(sources.File) bool
+	wanted   func(scanner.Finding) bool
 	raw      map[string]string       // the files as they are on disk
 	edits    map[string]string       // as they will be
 	refused  map[string]string       // fingerprint → why there is no automatic fix
@@ -149,7 +157,8 @@ func (b *builder) analyze(edits map[string]string) (*scanner.Report, error) {
 	return analyze.Run(b.ctx, b.set.Edit(edits), opts)
 }
 
-func fixable(f scanner.Finding) bool {
+// Fixable reports whether a finding has a fix that needs no decision.
+func Fixable(f scanner.Finding) bool {
 	return f.Fix != nil && f.Fix.Autofix == "safe" && f.Fix.Apply != "" && !f.NeedsReview()
 }
 
@@ -160,7 +169,7 @@ func (b *builder) round(rep *scanner.Report) (map[string]string, []scanner.Findi
 	for _, f := range rep.Findings { // the worst first
 		file, ok := b.file(f.URL)
 		place := fmt.Sprint(f.URL, "#", f.Statement)
-		if !ok || !fixable(f) || b.refused[f.Fingerprint] != "" || !b.mayEdit(file) || taken[place] {
+		if !ok || !Fixable(f) || !b.wanted(f) || b.refused[f.Fingerprint] != "" || !b.mayEdit(file) || taken[place] {
 			continue
 		}
 		taken[place] = true

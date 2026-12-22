@@ -14,4 +14,6 @@ Only the latest release gets fixes.
 - `--trace` runs the SQL of your migrations on a test server. Use it only for
   migrations you trust, and never with a production server. It can't be switched
   on in the config file, which a pull request could change.
+- `stablgo lsp` and `stablgo mcp` only read files. They never write one, run SQL or
+  connect to a database, whatever an agent asks for.
 - Passwords and keys in a migration are masked in every report.

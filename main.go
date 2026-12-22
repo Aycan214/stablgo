@@ -79,6 +79,8 @@ func run(args []string) int {
 			return runFix(ctx, args[1:])
 		case "stats":
 			return runStats(ctx, args[1:])
+		case "lsp", "mcp":
+			return runServer(ctx, args[0], args[1:])
 		case "install":
 			return runInstall()
 		case "version":
@@ -406,6 +408,8 @@ Usage:
   stablgo fix db/migrations --base main show the safe version of new migrations; --write saves it
   stablgo rules [ID]                    list the rules, or explain one
   stablgo stats -o stablgo-stats.json   save the table sizes of a database for --stats-file
+  stablgo lsp                           language server for your editor
+  stablgo mcp                           MCP server for coding agents
   stablgo install                       add stablgo to your command line (user PATH)
   stablgo version
 
