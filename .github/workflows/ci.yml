@@ -184,6 +184,14 @@ jobs:
           comment: "false"
           upload-sarif: "false"
 
+      # Without a release the action builds its own source.
+      - uses: ./
+        with:
+          path: testdata/migrations
+          version: source
+          comment: "false"
+          upload-sarif: "false"
+
       - name: Check the action's outputs
         env:
           VERDICT: ${{ steps.preflight.outputs.verdict }}

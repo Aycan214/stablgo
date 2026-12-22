@@ -1,32 +1,100 @@
-# stablgo
+# ⬡ stablgo
 
-A preflight check for PostgreSQL migrations, by Larch Studios. It will catch
-the migrations that lock tables, lose data or break the running app before you
-deploy them.
+**Preflight Check for PostgreSQL Migrations** — *by Larch Studios*
+
+[![Go](https://img.shields.io/badge/go-1.26+-6B8E7A?style=flat-square)](https://go.dev/)
+[![CI](https://github.com/Aycan214/stablgo/actions/workflows/ci.yml/badge.svg)](https://github.com/Aycan214/stablgo/actions/workflows/ci.yml)
+[![Rules](https://img.shields.io/badge/rules-74-DE8B4B?style=flat-square)](#what-it-finds)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-12_to_18-6B8E7A?style=flat-square)](#good-to-know)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ECEAE6?style=flat-square)](./LICENSE)
+
+**stablgo** reads your migrations before you deploy them and finds the ones that
+lock tables, lose data or break the app that is still running. It names the lock
+and who waits for it, gives a **Deploy Readiness Score (0–100)** with a clear
+verdict (`READY`, `NEEDS WORK` or `NOT READY`), and writes the safe version for
+you. One binary: no PostgreSQL, Docker or Node needed, and your files never leave
+your machine.
+
+<p align="center">
+  <img src="./docs/assets/demo.gif" alt="stablgo finds an index and a foreign key that block writes, writes the safe migrations and passes the second check" width="880" />
+</p>
+
+**[Quick start](#quick-start-60-seconds)** ·
+**[Benchmarks](#benchmarks)** ·
+**[What it finds](#what-it-finds)** ·
+**[Fixes](#let-it-write-the-fix)** ·
+**[TypeScript](#migrations-in-typescript-or-javascript)** ·
+**[CI usage](#ci-usage)** ·
+**[Editor](#in-your-editor)** ·
+**[Coding agents](#for-coding-agents)** ·
+**[Changelog](./CHANGELOG.md)**
 
 > **Early development.** All rules planned for the first release are in. The
 > locks were measured on PostgreSQL 12 to 18; what it says about 19 comes from
 > the documentation. Don't rely on it alone for a deploy.
 
-## Try it
+---
 
-```sh
-go build -o stablgo .
-./stablgo path/to/migrations
+## Benchmarks
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scorecard-dark.svg">
+  <img alt="stablgo against 12 other migration checkers. Accuracy (F1) on 62 labelled migrations, first run: stablgo 0.97, pgfence and pg-migration-lint 0.88, Squawk 0.76. Dangerous migrations caught: stablgo 34 of 36, pgfence and LockLint 33, Squawk 27. False alarms on 26 safe migrations: stablgo 0, pg-migration-lint 1, pgfence 6, Squawk 8. Commands analyzed in TypeScript migrations of five projects: stablgo at least 92 percent, pgfence 3 to 95 percent. Real SQL commands read: 100 percent, like most tools. 595 migrations checked in 0.8 seconds; Squawk needs 0.07, LockLint 0.5, pgfence 1.0." src="docs/assets/scorecard-light.svg" width="760">
+</picture>
+
+The labels come from public documentation, not from stablgo's rules, and the real
+migrations from Cal.com, Coder, Mattermost, Supabase, Infisical and seven other
+open-source projects. Every number, where the other tools are better and how to
+reproduce it: **[benchmarks/README.md](./benchmarks/README.md)**.
+
+---
+
+## Quick Start (60 Seconds)
+
+### Install
+
+With [Go](https://go.dev/dl/):
+
+```bash
+go install github.com/Aycan214/stablgo@latest
 ```
 
-It is a single binary. It needs no PostgreSQL, Docker or Node, and your files
-never leave your machine.
+Or from the source, which also gets you the examples below:
 
-```sh
-stablgo db/migrations --fail-on high         # CI gate: exit 1 on high findings
-stablgo db/migrations --base origin/main     # only what this branch changed
-stablgo db/migrations --min-coverage 100     # every statement must be analyzed
-stablgo db/migrations --html report.html     # also json, sarif, markdown, junit, gitlab, github
-stablgo fix db/migrations --base origin/main # show the safe version; --write saves it
-stablgo db/migrations --lang tr              # Turkish report
-stablgo rules                                # list the rules
+```bash
+git clone https://github.com/Aycan214/stablgo.git
+cd stablgo
+go build -o stablgo .        # Windows: go build -o stablgo.exe .
+./stablgo install            # puts it on your PATH, no administrator rights
 ```
+
+Ready-made downloads for Windows, macOS and Linux come with the first release.
+
+### Your first check
+
+```bash
+stablgo db/migrations                        # every migration in the folder
+stablgo db/migrations --base main            # only what this branch changed
+stablgo fix db/migrations --base main        # show the safe version; --write saves it
+stablgo db/migrations --html report.html     # a report with filters, to open or share
+```
+
+No migrations at hand? Try the broken ones that come with the source:
+
+```bash
+stablgo testdata/locks
+```
+
+### Reading the result
+
+- **Deploy readiness** is the overall score with a verdict, then one score per
+  area: locks, data, app compatibility, security, performance, design, process.
+- **Findings** go from critical to info. Each has the file and line, the lock and
+  who waits for it, and the SQL that avoids it.
+- **Coverage** says how many statements could be analyzed. What can't be is
+  listed, never left out silently. Findings that need your judgement are marked
+  **verify** and don't fail the gate.
+- **Türkçe rapor:** `--lang tr` (or `STABLGO_LANG=tr`).
 
 | Exit code | Meaning |
 |---|---|
@@ -164,6 +232,49 @@ stablgo db/migrations --base main --trace
 This runs the SQL of your migrations, so use it only for migrations you trust. A
 pull request can't switch it on: the config file has no setting for it.
 
+## CI usage
+
+### GitHub Actions
+
+```yaml
+# .github/workflows/migrations.yml
+name: Migrations
+on: [pull_request]
+
+permissions:
+  contents: read
+  pull-requests: write     # the result as a comment, fixes on the lines
+  security-events: write   # findings on the changed lines (code scanning)
+
+jobs:
+  stablgo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0             # to compare with the target branch
+      - uses: Aycan214/stablgo@main
+        with:
+          path: db/migrations
+          pg-version: 16
+          fail-on: high
+```
+
+The action checks the migrations that the pull request adds, posts the result as
+**one comment** that later runs update, writes the fixes on the lines ready to
+accept with a click, and fails the job at the `fail-on` level after all of that.
+Until the first release it builds stablgo from source, which takes about a minute
+more. For the inputs and outputs, see [`action.yml`](action.yml).
+
+### Other systems
+
+```bash
+stablgo db/migrations --base origin/main --fail-on high   # exit 1 on high findings
+stablgo db/migrations --min-coverage 100                  # every statement must be analyzed
+stablgo db/migrations --output-format json,sarif,junit,gitlab,markdown
+stablgo db/migrations --baseline old.json                 # known findings don't fail the gate
+```
+
 ## In your editor
 
 `stablgo lsp` is a language server. While you type, it shows
@@ -283,7 +394,12 @@ ignore:
 - The compiled parser is cached in your user cache folder. Set
   `STABLGO_CACHE_DIR` to move it, or to `off` to disable it.
 
-## License
+## Contributing & License
 
-[MIT](LICENSE). The embedded PostgreSQL parser and the Go modules have their own
-licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Issues and pull requests are welcome. Run `go test ./...` before sending a
+change. The recording above is made with
+[VHS](https://github.com/charmbracelet/vhs): `vhs docs/assets/demo.tape`.
+
+stablgo is released under the [MIT License](./LICENSE). The embedded PostgreSQL
+parser and the Go modules have their own licenses; see
+[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).

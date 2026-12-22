@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+New: [`benchmarks/`](benchmarks/README.md), a comparison with 12 other tools, with
+the script that repeats it.
+
+- While there is no release, the GitHub Action builds stablgo from its source.
+
 PostgreSQL 18 is understood, not only read:
 
 - Virtual generated columns, NOT NULL constraints that are added as NOT VALID,

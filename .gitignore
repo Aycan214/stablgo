@@ -21,3 +21,6 @@ coverage.out
 .vscode/
 .idea/
 docs/benchmark-*
+
+# Benchmark scripts
+__pycache__/

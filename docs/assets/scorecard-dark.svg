@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="548" viewBox="0 0 760 548" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">stablgo against 12 other migration checkers</title>
+<desc id="d">Accuracy (F1): stablgo 0.97, pgfence, pg-migration-lint: 0.88 · Squawk: 0.76; Dangerous migrations caught: stablgo 34 / 36, pgfence, LockLint: 33 · Squawk: 27; False alarms on safe migrations: stablgo 0, pg-migration-lint: 1 · pgfence: 6 · Squawk: 8; Migrations written in TypeScript: stablgo ≥ 92%, pgfence: 3–95%; Real SQL migrations read: stablgo 100%, 2 of the 12 others crashed or left commands unread; 595 migrations checked in: stablgo 0.8 s, Squawk: 0.07 s · LockLint: 0.5 s · pgfence: 1.0 s</desc>
+<rect width="760" height="548" rx="10" fill="#191919"/>
+<text x="24.0" y="40.0" font-size="21" font-weight="700" fill="#efefef" text-anchor="start">stablgo against 12 other migration checkers</text>
+<text x="24.0" y="64.0" font-size="13.5" font-weight="400" fill="#a3a3a3" text-anchor="start">Same machine, same files, PostgreSQL 17 as the target, December 2026.</text>
+<rect x="24.0" y="92" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
+<text x="40.0" y="119.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Accuracy (F1)</text>
+<text x="40.0" y="137.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">62 migrations labelled from public documentation, first run</text>
+<rect x="40.0" y="156" width="4" height="30" rx="2" fill="#338ced"/>
+<text x="52.0" y="184.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">0.97<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">stablgo</tspan></text>
+<text x="40.0" y="207.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">pgfence, pg-migration-lint: 0.88 · Squawk: 0.76</text>
+<rect x="249.8" y="160" width="107.2" height="24" rx="12" fill="#163a1d"/>
+<text x="303.4" y="176.5" font-size="12.5" font-weight="700" fill="#6fdc7f" text-anchor="middle">✓ best of 13</text>
+<rect x="387.0" y="92" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
+<text x="403.0" y="119.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Dangerous migrations caught</text>
+<text x="403.0" y="137.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">36 in the same test, first run</text>
+<rect x="403.0" y="156" width="4" height="30" rx="2" fill="#338ced"/>
+<text x="415.0" y="184.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">34 / 36<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">stablgo</tspan></text>
+<text x="403.0" y="207.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">pgfence, LockLint: 33 · Squawk: 27</text>
+<rect x="612.8" y="160" width="107.2" height="24" rx="12" fill="#163a1d"/>
+<text x="666.4" y="176.5" font-size="12.5" font-weight="700" fill="#6fdc7f" text-anchor="middle">✓ best of 13</text>
+<rect x="24.0" y="234" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
+<text x="40.0" y="261.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">False alarms on safe migrations</text>
+<text x="40.0" y="279.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">26 in the same test</text>
+<rect x="40.0" y="298" width="4" height="30" rx="2" fill="#338ced"/>
+<text x="52.0" y="326.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">0<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">stablgo</tspan></text>
+<text x="40.0" y="349.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">pg-migration-lint: 1 · pgfence: 6 · Squawk: 8</text>
+<rect x="249.8" y="302" width="107.2" height="24" rx="12" fill="#163a1d"/>
+<text x="303.4" y="318.5" font-size="12.5" font-weight="700" fill="#6fdc7f" text-anchor="middle">✓ the only 0</text>
+<rect x="387.0" y="234" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
+<text x="403.0" y="261.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Migrations written in TypeScript</text>
+<text x="403.0" y="279.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">commands analyzed in five open-source projects</text>
+<rect x="403.0" y="298" width="4" height="30" rx="2" fill="#338ced"/>
+<text x="415.0" y="326.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">≥ 92%<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">stablgo</tspan></text>
+<text x="403.0" y="349.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">pgfence: 3–95%</text>
+<rect x="591.5" y="302" width="128.5" height="24" rx="12" fill="#163a1d"/>
+<text x="655.8" y="318.5" font-size="12.5" font-weight="700" fill="#6fdc7f" text-anchor="middle">✓ more in all 5</text>
+<rect x="24.0" y="376" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
+<text x="40.0" y="403.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">Real SQL migrations read</text>
+<text x="40.0" y="421.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">all 11,819 commands of seven open-source projects</text>
+<rect x="40.0" y="440" width="4" height="30" rx="2" fill="#338ced"/>
+<text x="52.0" y="468.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">100%<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">stablgo</tspan></text>
+<text x="40.0" y="491.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">2 of the 12 others crashed or left commands unread</text>
+<rect x="228.5" y="444" width="128.5" height="24" rx="12" fill="#333333"/>
+<text x="292.8" y="460.5" font-size="12.5" font-weight="700" fill="#c4c4c4" text-anchor="middle">like most tools</text>
+<rect x="387.0" y="376" width="349.0" height="128" rx="10" fill="#222222" stroke="#333333"/>
+<text x="403.0" y="403.0" font-size="14" font-weight="600" fill="#efefef" text-anchor="start">595 migrations checked in</text>
+<text x="403.0" y="421.0" font-size="11.5" font-weight="400" fill="#a3a3a3" text-anchor="start">Cal.com, two CPU cores, median of five runs</text>
+<rect x="403.0" y="440" width="4" height="30" rx="2" fill="#338ced"/>
+<text x="415.0" y="468.0" font-size="34" font-weight="650" fill="#efefef" text-anchor="start">0.8 s<tspan font-size="13" font-weight="600" fill="#a3a3a3" dx="8">stablgo</tspan></text>
+<text x="403.0" y="491.0" font-size="12.5" font-weight="400" fill="#a3a3a3" text-anchor="start">Squawk: 0.07 s · LockLint: 0.5 s · pgfence: 1.0 s</text>
+<rect x="584.4" y="444" width="135.6" height="24" rx="12" fill="#333333"/>
+<text x="652.2" y="460.5" font-size="12.5" font-weight="700" fill="#c4c4c4" text-anchor="middle">Squawk is faster</text>
+<text x="24.0" y="530.0" font-size="12" font-weight="400" fill="#a3a3a3" text-anchor="start">Every number, the method and where the other tools are better: benchmarks/README.md</text>
+</svg>

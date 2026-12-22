@@ -28,7 +28,7 @@ inputs:
     description: 'Extra stablgo arguments, e.g. "--min-coverage 100 --skip design". Split on spaces.'
     default: ""
   version:
-    description: 'stablgo release to use, e.g. v0.1.0. Defaults to the version of this action, or the latest release.'
+    description: 'stablgo release to use, e.g. v0.1.0. Defaults to the version of this action, or the latest release. "source" builds the source of this action, which is also what happens while there is no release.'
     default: ""
   comment:
     description: 'Post the result as a pull request comment, updated on every run. Needs `pull-requests: write`.'

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="374" viewBox="0 0 760 374" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Migrations written in TypeScript and JavaScript</title>
+<desc id="d">Infisical (Knex): stablgo 98.0%, pgfence 0.9.0 3.4%; ToolJet (TypeORM): stablgo 92.8%, pgfence 0.9.0 48.2%; Outline (Sequelize): stablgo 100.0%, pgfence 0.9.0 82.9%; Immich (Kysely): stablgo 99.7%, pgfence 0.9.0 95.0%; Directus (Knex): stablgo 97.7%, pgfence 0.9.0 70.7%</desc>
+<rect width="760" height="374" rx="10" fill="#191919"/>
+<text x="24.0" y="40.0" font-size="21" font-weight="700" fill="#efefef" text-anchor="start">Migrations written in TypeScript and JavaScript</text>
+<text x="24.0" y="64.0" font-size="13.5" font-weight="400" fill="#a3a3a3" text-anchor="start">Share of the database commands each tool could analyze, as reported by the tool itself.</text>
+<rect x="24" y="82" width="12" height="12" rx="2" fill="#338ced"/>
+<text x="42.0" y="92.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">stablgo</text>
+<rect x="113" y="82" width="12" height="12" rx="2" fill="#e76624"/>
+<text x="131.0" y="92.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">pgfence 0.9.0</text>
+<line x1="236" y1="112" x2="236" y2="348" stroke="#333333"/>
+<text x="224.0" y="139.5" font-size="13" font-weight="700" fill="#efefef" text-anchor="end">Infisical (Knex)</text>
+<path d="M236.0,118.0 h435.0 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-435.0 z" fill="#338ced"/>
+<text x="682.0" y="130.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">98.0%</text>
+<path d="M236.0,136.0 h11.2 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-11.2 z" fill="#e76624"/>
+<text x="258.2" y="148.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">3.4%</text>
+<text x="224.0" y="185.5" font-size="13" font-weight="700" fill="#efefef" text-anchor="end">ToolJet (TypeORM)</text>
+<path d="M236.0,164.0 h411.7 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-411.7 z" fill="#338ced"/>
+<text x="658.7" y="176.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">92.8%</text>
+<path d="M236.0,182.0 h211.9 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-211.9 z" fill="#e76624"/>
+<text x="458.9" y="194.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">48.2%</text>
+<text x="224.0" y="231.5" font-size="13" font-weight="700" fill="#efefef" text-anchor="end">Outline (Sequelize)</text>
+<path d="M236.0,210.0 h444.0 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-444.0 z" fill="#338ced"/>
+<text x="691.0" y="222.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">100.0%</text>
+<path d="M236.0,228.0 h367.4 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-367.4 z" fill="#e76624"/>
+<text x="614.4" y="240.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">82.9%</text>
+<text x="224.0" y="277.5" font-size="13" font-weight="700" fill="#efefef" text-anchor="end">Immich (Kysely)</text>
+<path d="M236.0,256.0 h442.7 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-442.7 z" fill="#338ced"/>
+<text x="689.7" y="268.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">99.7%</text>
+<path d="M236.0,274.0 h421.6 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-421.6 z" fill="#e76624"/>
+<text x="668.6" y="286.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">95.0%</text>
+<text x="224.0" y="323.5" font-size="13" font-weight="700" fill="#efefef" text-anchor="end">Directus (Knex)</text>
+<path d="M236.0,302.0 h433.7 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-433.7 z" fill="#338ced"/>
+<text x="680.7" y="314.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">97.7%</text>
+<path d="M236.0,320.0 h312.7 a4.0,4.0 0 0 1 4.0,4.0 v8.0 a4.0,4.0 0 0 1 -4.0,4.0 h-312.7 z" fill="#e76624"/>
+<text x="559.7" y="332.5" font-size="12.5" font-weight="400" fill="#efefef" text-anchor="start">70.7%</text>
+</svg>
