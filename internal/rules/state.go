@@ -1,8 +1,12 @@
 package rules
 
 import (
+	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	pg "github.com/pganalyze/pg_query_go/v18"
 	"google.golang.org/protobuf/proto"
@@ -14,15 +18,36 @@ import (
 // timeout is a setting such as lock_timeout: whether it limits anything for
 // the session, and for the current transaction (SET LOCAL).
 type timeout struct {
-	session bool
-	local   *bool
+	session time.Duration // 0: off, or nobody knows
+	local   *time.Duration
 }
 
-func (t timeout) on() bool {
+func (t timeout) length() time.Duration {
 	if t.local != nil {
 		return *t.local
 	}
 	return t.session
+}
+
+// minutes writes 5m0s as 5min.
+func minutes(t time.Duration) string {
+	if t >= time.Minute && t%time.Minute == 0 {
+		return fmt.Sprintf("%dmin", t/time.Minute)
+	}
+	return t.String()
+}
+
+var duration = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)\s*(us|ms|s|min|h|d)?\s*$`)
+
+// parseTimeout reads a time the way PostgreSQL does, milliseconds by default.
+func parseTimeout(value string) time.Duration {
+	m := duration.FindStringSubmatch(value)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.ParseFloat(m[1], 64)
+	unit := map[string]time.Duration{"us": time.Microsecond, "": time.Millisecond, "ms": time.Millisecond, "s": time.Second, "min": time.Minute, "h": time.Hour, "d": 24 * time.Hour}[m[2]]
+	return time.Duration(n * float64(unit))
 }
 
 // track follows what one statement leaves behind for the next ones:
@@ -89,13 +114,13 @@ func (f *File) setTimeout(name, value string, local bool) {
 	default:
 		return
 	}
-	on := strings.Trim(value, "0 smhind") != "" // "0", "0ms" and "" are off
+	length := parseTimeout(value)
 	if !local {
-		t.session, t.local = on, nil
+		t.session, t.local = length, nil
 		return
 	}
 	if in, _ := f.transaction(); in { // SET LOCAL does nothing outside one
-		t.local = &on
+		t.local = &length
 	}
 }
 
@@ -116,7 +141,7 @@ func constant(n *pg.Node) string {
 		}
 		return "false"
 	case c.GetIval() != nil && c.GetIval().GetIval() != 0:
-		return "1" // which number doesn't matter, only that it isn't zero
+		return strconv.Itoa(int(c.GetIval().GetIval()))
 	}
 	return "0"
 }

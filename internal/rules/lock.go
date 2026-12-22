@@ -2,6 +2,7 @@ package rules
 
 import (
 	"slices"
+	"time"
 
 	pg "github.com/pganalyze/pg_query_go/v18"
 
@@ -169,8 +170,9 @@ func (f *File) checkConcurrent(a pgmodel.Action) {
 			})
 		}
 	}
-	if f.statementTimeout.on() {
-		f.report(concurrentStatementTimeout, a, i18n.T("statement_timeout is set earlier in this file"), func(x *scanner.Finding) {
+	// Somebody who allows half an hour knows how long it takes.
+	if t := f.statementTimeout.length(); t > 0 && t < 30*time.Minute {
+		f.report(concurrentStatementTimeout, a, i18n.Tf("statement_timeout is %s here", minutes(t)), func(x *scanner.Finding) {
 			if x.Fix = f.fix("safe", false, "", "SET statement_timeout = 0"); x.Fix != nil {
 				x.Fix.Apply = "before"
 			}
@@ -246,7 +248,7 @@ func (f *File) checkLongHold() {
 // checkLockTimeout reports the first blocking lock that is taken without a
 // lock_timeout. The size of the table doesn't matter: see the lock queue.
 func (f *File) checkLockTimeout() {
-	if f.lockTimeout.on() || f.reportedTimeout {
+	if f.lockTimeout.length() > 0 || f.reportedTimeout {
 		return
 	}
 	for _, a := range f.actions {

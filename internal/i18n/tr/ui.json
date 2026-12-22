@@ -269,7 +269,7 @@
     "stablgo doesn't know what this does: %s": "stablgo bunun ne yaptığını bilmiyor: %s",
     "stablgo found no SQL in this migration, although it does something": "stablgo bu migration'da SQL bulamadı, oysa bir şey yapıyor",
     "stablgo: make this migration safe": "stablgo: bu migration'ı güvenli hale getir",
-    "statement_timeout is set earlier in this file": "statement_timeout bu dosyada daha önce ayarlanmış",
+    "statement_timeout is %s here": "statement_timeout burada %s",
     "the CHECK constraint that would make it instant is dropped in the same command": "işlemi anlık yapacak CHECK kısıtı aynı komutta siliniyor",
     "the Supabase CLI only runs names like 20260101120000_add_users.sql": "Supabase CLI yalnızca 20260101120000_add_users.sql gibi adları çalıştırır",
     "the USING clause computes new values": "USING ifadesi yeni değerler hesaplıyor",

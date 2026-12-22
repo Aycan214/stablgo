@@ -186,6 +186,9 @@ var lockCases = map[string][]lockCase{
 		{"ALTER TYPE mood ADD VALUE 'sad'; UPDATE users SET bio = 'sad'", ""},
 		{"BEGIN; CREATE TYPE fresh AS ENUM ('a'); ALTER TYPE fresh ADD VALUE 'b'; UPDATE users SET bio = 'b'; COMMIT", ""},
 		{"SET statement_timeout = '30s'; CREATE INDEX CONCURRENTLY i ON orders (user_id)", "concurrent-short-statement-timeout"},
+		{"SET statement_timeout = 300000; CREATE INDEX CONCURRENTLY i ON orders (user_id)", "concurrent-short-statement-timeout"},
+		{"SET statement_timeout = 3600000; CREATE INDEX CONCURRENTLY i ON orders (user_id)", ""},
+		{"SET statement_timeout = '2h'; CREATE INDEX CONCURRENTLY i ON orders (user_id)", ""},
 		{"SET statement_timeout = '30s'; SET statement_timeout = 0; CREATE INDEX CONCURRENTLY i ON orders (user_id)", ""},
 	},
 	"whole table": {

@@ -206,11 +206,9 @@ func (s *source) locate(c *Call) {
 		if !l.matches(c.SQL) {
 			continue
 		}
-		// The next one after the call is the likeliest.
-		d := l.at - c.Offset
-		if d < 0 {
-			d = len(s.text) - d
-		}
+		// The same text can stand there twice, for example in "down". It is
+		// query(`…`), or sql`…`.execute(), where the call comes after it.
+		d := max(l.at-c.Offset, c.Offset-l.end)
 		if best < 0 || d < distance {
 			best, distance = i, d
 		}

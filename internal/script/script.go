@@ -253,6 +253,10 @@ func follow(p *project, path string) *Migration {
 			return fail(at, i18n.T("stablgo found no SQL in this migration, although it does something"))
 		}
 	}
+	undone := undo(main.tree, name, src)
+	src.literals = slices.DeleteFunc(src.literals, func(l text) bool {
+		return slices.ContainsFunc(undone, func(r [2]int) bool { return l.at > r[0] && l.at < r[1] })
+	})
 	for i := range m.Calls {
 		src.locate(&m.Calls[i])
 	}

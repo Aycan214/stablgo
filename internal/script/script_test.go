@@ -232,6 +232,8 @@ func TestImports(t *testing.T) {
 		"migrations/up.sql":           "CREATE TABLE from_file (id int);",
 		"migrations/helper.js":        "module.exports = { add: (q, t) => q.query('ALTER TABLE ' + t + ' ADD z int') }",
 		"migrations/1_imports.ts":     "import { Name } from '@/index'\nimport { User } from 'src/user'\nimport { add } from './helper'\nimport { readFileSync } from 'fs'\nimport { join } from 'node:path'\n" + typeorm("await q.query(`ALTER TABLE ${Name.Users} ADD x int`)\nawait add(q, 'b')\nawait q.query(readFileSync(join(__dirname, 'up.sql'), 'utf8'))\nawait q.manager.update(User, { firstName: 'a' }, { firstName: 'b' })\nconst late = await import('./helper')\nawait late.add(q, 'c')"),
+		"migrations/drop.ts":          "export const drop = (q, name: string) => q.query(`DROP INDEX ${name}`)",
+		"migrations/1_down.ts":        "import { drop } from './drop'\n" + typeorm("await drop(q, 'i')\n}\nasync down(q: QueryRunner) {\n  await q.query('DROP INDEX i')"),
 		"migrations/1_not_a_thing.ts": "export const answer = 42",
 	})
 	want := `ALTER TABLE users ADD x int
@@ -242,6 +244,10 @@ ALTER TABLE c ADD z int
 `
 	if s := lines(got["1_imports.ts"]); s != want {
 		t.Errorf("sends\n%s\nwant\n%s", s, want)
+	}
+	// The call stands in "up", even if "down" has the same text.
+	if c := got["1_down.ts"].Calls; len(c) != 1 || c[0].SQL != "DROP INDEX i" || c[0].Literal {
+		t.Errorf("calls = %+v", c)
 	}
 	if m := got["1_not_a_thing.ts"]; m == nil || m.Tool != "" {
 		t.Errorf("a file without a migration = %+v", m)
@@ -320,6 +326,14 @@ func TestPlaces(t *testing.T) {
 	}
 	if len(m.Comments) != 1 || m.Comments[0].Text != "// stablgo:ignore data.drop-table old" || Line(source, m.Comments[0].Offset) != 4 {
 		t.Errorf("comments = %+v", m.Comments)
+	}
+}
+
+// The same SQL in "down" is not the place of the one in "up".
+func TestPlaceOfSQLThatStandsThereTwice(t *testing.T) {
+	source := "import { Kysely, sql } from 'kysely'\nexport async function up(db: Kysely<any>) {\n  await sql`UPDATE a SET b = 1`.execute(db)\n}\nexport async function down(db: Kysely<any>) {\n  await sql`UPDATE a SET b = 1`.execute(db)\n}\n"
+	if m := runOne(t, "1_m.ts", source); len(m.Calls) != 1 || Line(source, m.Calls[0].Offset) != 3 {
+		t.Errorf("calls = %+v", m.Calls)
 	}
 }
 

@@ -210,6 +210,30 @@ func isDown(n ast.Node) bool {
 	return false
 }
 
+// undo returns where the SQL that undoes the migration stands.
+func undo(tree *ast.Program, name string, src *source) [][2]int {
+	var out [][2]int
+	visit(tree, func(n ast.Node) bool {
+		if !isDown(n) {
+			return true
+		}
+		found := false
+		visit(n, func(n ast.Node) bool {
+			if block, ok := n.(*ast.BlockStatement); ok && !found {
+				found = true
+				from, ours := position(tree.File, block.LeftBrace, name, src)
+				to, _ := position(tree.File, block.RightBrace, name, src)
+				if ours && to > from {
+					out = append(out, [2]int{from, to})
+				}
+			}
+			return !found
+		})
+		return false
+	})
+	return out
+}
+
 func keyOf(e ast.Expression) string {
 	switch k := e.(type) {
 	case *ast.StringLiteral:
