@@ -10,6 +10,7 @@ import (
 	"github.com/Aycan214/stablgo/internal/catalog"
 	"github.com/Aycan214/stablgo/internal/i18n"
 	"github.com/Aycan214/stablgo/internal/pgmodel"
+	"github.com/Aycan214/stablgo/internal/trace"
 )
 
 // CheckStatus is the outcome of running one check.
@@ -105,6 +106,27 @@ type Statement struct {
 	SQL   string `json:"sql"`
 	// Effects lists what the statement locks, for how long and for whom.
 	Effects []pgmodel.Effect `json:"effects,omitempty"`
+	// Trace is what a real server did with it, nil if it wasn't tried.
+	Trace *Traced `json:"trace,omitempty"`
+}
+
+// Traced is the result of running a statement on a real server.
+type Traced struct {
+	Locks []trace.Lock `json:"locks"`
+	Error string       `json:"error,omitempty"`
+}
+
+// Trace says how the migrations were tried on a real server.
+type Trace struct {
+	Server  string `json:"server"`
+	Version string `json:"version"`
+	// Statements ran, Failed of them didn't work.
+	Statements int `json:"statements"`
+	Failed     int `json:"failed"`
+	// HistoryFailed counts statements of deployed migrations that didn't work
+	// on the empty server, for example because an extension is missing.
+	HistoryFailed int      `json:"history_failed,omitempty"`
+	Missing       []string `json:"missing,omitempty"`
 }
 
 // Migration is one migration file.
@@ -136,6 +158,8 @@ type Report struct {
 	Schema *catalog.Catalog `json:"-"`
 	// Stats says which numbers the table sizes come from, nil without any.
 	Stats *Stats
+	// Trace is set when a real server ran the migrations.
+	Trace *Trace
 }
 
 // Stats names the source of the table sizes.

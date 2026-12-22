@@ -235,7 +235,7 @@ func (f *File) fixNotValid(a pgmodel.Action) *scanner.Fix {
 // the plain one is taken. It is "" for one that would have to be cut.
 func (f *File) freeName(a pgmodel.Action) string {
 	table := f.cat.Name(f.stmt.Node.GetAlterTableStmt().GetRelation())
-	schema := table[:strings.LastIndexByte(table, '.')+1]
+	schema := table[:strings.IndexByte(table, '.')+1]
 	name := a.Name
 	for n := 1; a.Constraint.GetConname() == "" && (f.cat.TableNamed(table).Constraints[name] != nil || f.cat.Index(schema+name) != nil || f.cat.TableNamed(schema+name).Known); n++ {
 		name = fmt.Sprint(a.Name, n)
@@ -321,7 +321,7 @@ func (f *File) fixPrimaryKey(a pgmodel.Action) *scanner.Fix {
 	cols, attach := a.Columns, []any(nil)
 	if using := a.Constraint.GetIndexname(); using != "" {
 		full := f.cat.Name(relation)
-		index := f.cat.Index(full[:strings.LastIndexByte(full, '.')+1] + using)
+		index := f.cat.Index(full[:strings.IndexByte(full, '.')+1] + using)
 		if index == nil {
 			return nil
 		}

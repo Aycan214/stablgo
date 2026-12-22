@@ -51,6 +51,7 @@ func Newest(s sqlparse.Statement, cat *catalog.Catalog) Feature {
 		case *pg.MergeWhenClause:
 			when(m.GetMatchKind() == pg.MergeMatchKind_MERGE_WHEN_NOT_MATCHED_BY_SOURCE, "MERGE … WHEN NOT MATCHED BY SOURCE", 17)
 		case *pg.Constraint:
+			when(m.GetContype() == pg.ConstrType_CONSTR_ATTR_NOT_ENFORCED, "NOT ENFORCED", 18)
 			when(m.GetNullsNotDistinct(), "NULLS NOT DISTINCT", 15)
 			when(len(m.GetFkDelSetCols()) > 0, "ON DELETE SET NULL (column)", 15)
 			when(m.GetGeneratedKind() == "v", "GENERATED ALWAYS AS (…) VIRTUAL", 18)

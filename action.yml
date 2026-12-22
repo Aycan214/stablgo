@@ -21,6 +21,9 @@ inputs:
   fail-on:
     description: 'Fail the job when a finding at this severity or above exists (critical, high, medium, low, info), or "none".'
     default: high
+  trace:
+    description: 'Also run the migrations on an empty PostgreSQL in Docker and compare its locks with the analysis. It runs the SQL of the pull request, as your own tests do.'
+    default: "false"
   args:
     description: 'Extra stablgo arguments, e.g. "--min-coverage 100 --skip design". Split on spaces.'
     default: ""
@@ -78,6 +81,7 @@ runs:
         INPUT_PG_VERSION: ${{ inputs.pg-version }}
         INPUT_LANG: ${{ inputs.lang }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_TRACE: ${{ inputs.trace }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_SARIF: ${{ inputs.upload-sarif }}
         INPUT_ANNOTATIONS: ${{ inputs.annotations }}

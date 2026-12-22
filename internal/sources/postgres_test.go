@@ -43,7 +43,11 @@ func TestVersionsIn(t *testing.T) {
 		{".tool-versions", "nodejs 22.1.0\npostgres 16.3\n", []int{16}},
 		{"mise.toml", "[tools]\npostgres = \"17\"\n", []int{17}},
 	} {
-		if got := versionsIn(c.name, c.text); !reflect.DeepEqual(got, c.want) {
+		var got []int
+		for _, v := range versionsIn(c.name, c.text) {
+			got = append(got, v.major)
+		}
+		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %q = %v, want %v", c.name, c.text, got, c.want)
 		}
 	}
@@ -89,6 +93,25 @@ func TestServer(t *testing.T) {
 				t.Errorf("%+v, want %d from %s", s, c.major, c.from)
 			}
 		})
+	}
+}
+
+func TestImage(t *testing.T) {
+	for text, want := range map[string]string{
+		"image: postgres:16-alpine":                                    "postgres:16-alpine",
+		"image: pgvector/pgvector:pg17":                                "pgvector/pgvector:pg17",
+		"image: docker.io/postgis/postgis:16-3.4":                      "docker.io/postgis/postgis:16-3.4",
+		"image: ghcr.io/immich-app/postgres:16-vectorchord1@sha256:12": "ghcr.io/immich-app/postgres:16-vectorchord1",
+		"image: postgres:${V:-16}":                                     "postgres:16",
+		"image: someone/postgres:16":                                   "", // may be anything
+		"image: evil.example/library/postgres:16":                      "",
+		"image: bitnami/postgresql:16":                                 "", // starts differently
+		"image: postgres:16\nimage: pgvector/pgvector:pg16":            "pgvector/pgvector:pg16",
+	} {
+		dir := project(t, map[string]string{"compose.yml": strings.ReplaceAll(text, `\n`, "\n")})
+		if s := oldest(dir, []string{"*compose*.yml"}); s.Image != want || s.Major == 0 {
+			t.Errorf("%s: %+v, want %q", text, s, want)
+		}
 	}
 }
 

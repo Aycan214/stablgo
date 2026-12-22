@@ -62,9 +62,11 @@ type Constraint struct {
 	// NotNull lists the columns that a CHECK proves to be not null, or that a
 	// NOT NULL constraint is on.
 	NotNull []string
-	Columns []string // as they were called when it was added; empty for a CHECK
-	// References is the other table of a foreign key.
+	Columns []string // empty for a CHECK
+	// References is the other table of a foreign key, and RefColumns its
+	// columns; empty means its primary key.
 	References string
+	RefColumns []string
 	Index      string // of a primary key or unique constraint
 }
 
@@ -227,6 +229,25 @@ func (c *Catalog) ReferencedBy(name string) []string {
 	return c.tablesWhere(func(t *Table) bool {
 		for _, k := range t.Constraints {
 			if k.References == name && t.Name != name {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// ReferencedByColumn returns the tables with a foreign key to a column. With
+// checked it leaves out keys that existing rows were never compared with.
+func (c *Catalog) ReferencedByColumn(name, column string, checked bool) []string {
+	key := false // the column is part of the primary key
+	if t := c.tables[name]; t != nil {
+		for _, k := range t.Constraints {
+			key = key || k.Kind == pg.ConstrType_CONSTR_PRIMARY && slices.Contains(k.Columns, column)
+		}
+	}
+	return c.tablesWhere(func(t *Table) bool {
+		for _, k := range t.Constraints {
+			if k.References == name && t.Name != name && !(checked && !(k.Valid && k.Enforced)) && (slices.Contains(k.RefColumns, column) || key && len(k.RefColumns) == 0) {
 				return true
 			}
 		}

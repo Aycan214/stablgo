@@ -119,6 +119,7 @@ func Load(target string) (Set, error) {
 	if len(out.Files) == 0 {
 		return Set{}, fmt.Errorf("%w under %s", ErrNoFiles, target)
 	}
+	sortForTools(out.Files)
 	if out.setApart(root); len(out.Files) == 0 {
 		f := out.Foreign[0]
 		return Set{}, fmt.Errorf("%w: %s is written for %s (%s)", ErrOtherDatabase, f.Path, f.Database, f.Why)
@@ -156,6 +157,7 @@ func (s Set) Edit(edits map[string]string) Set {
 		}
 	}
 	slices.SortStableFunc(out.Files, func(a, b File) int { return cmp.Or(runOrder(a.Abs, b.Abs), strings.Compare(a.Abs, b.Abs)) })
+	sortForTools(out.Files)
 	markSkipped(out.Files, exists)
 	return out
 }

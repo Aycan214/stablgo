@@ -28,6 +28,7 @@ case "${INPUT_FAIL_ON:-}" in
   "" | none) ;;
   *) args+=(--fail-on "$INPUT_FAIL_ON") ;;
 esac
+[ "${INPUT_TRACE:-}" = true ] && args+=(--trace)
 formats=json,markdown
 [ "${INPUT_SARIF:-}" = true ] && formats=json,markdown,sarif
 annotate="${INPUT_ANNOTATIONS:-false}"

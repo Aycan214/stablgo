@@ -95,6 +95,46 @@ jobs:
       - name: Fuzz the statement splitter
         run: go test -run '^$' -fuzz FuzzSplit -fuzztime 30s ./internal/sqlparse
 
+  servers:
+    # The lock model, the statistics, the generated fixes and --trace against
+    # real servers.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
+
+      - name: Start PostgreSQL 12 to 18
+        run: |
+          for v in 12 13 14 15 16 17 18; do
+            docker run --detach --name "pg$v" --publish "127.0.0.1:$((55400 + v)):5432" --env POSTGRES_HOST_AUTH_METHOD=trust "postgres:$v-alpine" -c fsync=off -c max_connections=60 &
+          done
+          wait
+          for v in 12 13 14 15 16 17 18; do
+            timeout 60 sh -c "until docker exec pg$v pg_isready -q -h 127.0.0.1 -U postgres; do sleep 0.5; done"
+          done
+
+      - name: Compare the lock model with every version
+        run: |
+          for v in 12 13 14 15 16 17 18; do list="$list;docker exec -i pg$v psql -U postgres"; done
+          STABLGO_PSQL="${list#;}" go test -count=1 ./internal/pgmodel
+
+      - name: Statistics, fixes and trace
+        run: |
+          for v in 14 18; do
+            STABLGO_TEST_DB="postgres://postgres@127.0.0.1:$((55400 + v))/postgres" go test -count=1 ./internal/stats ./internal/fixer ./internal/trace
+          done
+
+      - name: Trace with Docker
+        run: |
+          go build -o stablgo .
+          ./stablgo testdata/migrations --trace --trace-server docker --pg-version 18 --output-format json --output-dir smoke-trace
+          jq -e '.trace.statements > 0 and .trace.failed == 0' smoke-trace/stablgo-report.json
+          test -z "$(docker ps --all --quiet --filter label=stablgo=trace)"
+
   action:
     # The GitHub Action (action.yml) itself, with a binary built here.
     runs-on: ubuntu-latest

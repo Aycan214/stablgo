@@ -2,12 +2,16 @@ package stats
 
 import (
 	"context"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"github.com/Aycan214/stablgo/internal/pgwire"
 )
 
 func TestSizes(t *testing.T) {
@@ -80,14 +84,62 @@ func TestHintsAndDevelopment(t *testing.T) {
 	}
 }
 
+// statsTables is what TestFetch reads: a big table with 75% NULL phones, a
+// small one, a nested partition, one that was never analyzed and a view.
+const statsTables = `
+CREATE TABLE big (id bigint PRIMARY KEY, phone text);
+INSERT INTO big SELECT g, CASE WHEN g % 4 = 0 THEN 'x' || g END FROM generate_series(1, 200000) g;
+CREATE TABLE small AS SELECT g AS id FROM generate_series(1, 50) g;
+CREATE TABLE logs (id bigint, at int) PARTITION BY RANGE (at);
+CREATE TABLE logs_1 PARTITION OF logs FOR VALUES FROM (0) TO (100) PARTITION BY RANGE (id);
+CREATE TABLE logs_1a PARTITION OF logs_1 FOR VALUES FROM (0) TO (1000000);
+INSERT INTO logs SELECT g, g % 100 FROM generate_series(1, 30000) g;
+CREATE MATERIALIZED VIEW mv AS SELECT id FROM big;
+CREATE TABLE never_analyzed (id int);
+ANALYZE big; ANALYZE small; ANALYZE logs; ANALYZE mv`
+
+// testDatabase fills a database of its own on a server and returns its URL.
+func testDatabase(t *testing.T, server string) string {
+	t.Helper()
+	cfg, err := pgwire.ParseURL(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(cfg pgwire.Config, statements ...string) {
+		t.Helper()
+		c, err := pgwire.Connect(context.Background(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		for _, s := range statements {
+			if _, err := c.Query(s); err != nil {
+				t.Fatalf("%s: %v", s, err)
+			}
+		}
+	}
+	name := fmt.Sprintf("stablgo_stats_%d", time.Now().UnixNano())
+	run(cfg, "CREATE DATABASE "+name)
+	t.Cleanup(func() { run(cfg, "DROP DATABASE "+name) })
+	run(cfg.WithDatabase(name), strings.Split(statsTables, ";")...)
+	time.Sleep(1500 * time.Millisecond) // the server collects its counters with a delay
+	u, err := url.Parse(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + name
+	return u.String()
+}
+
 // TestFetch reads real servers; STABLGO_TEST_DB lists their URLs, separated by
-// spaces. They hold the tables this test creates in its first comment line:
-// big (200,000 rows, phone 75% NULL), small (50), logs (30,000 in a nested
-// partition) and never_analyzed.
+// spaces. The user must be allowed to create a database.
 func TestFetch(t *testing.T) {
 	urls := strings.Fields(os.Getenv("STABLGO_TEST_DB"))
 	if len(urls) == 0 {
 		t.Skip("STABLGO_TEST_DB is not set")
+	}
+	for i := range urls {
+		urls[i] = testDatabase(t, urls[i])
 	}
 	for i, url := range urls {
 		s, data, err := Fetch(context.Background(), url, 0)
@@ -109,7 +161,9 @@ func TestFetch(t *testing.T) {
 		if s.LooksLikeDevelopment() || s.ServerVersion < 120000 || time.Since(s.CapturedAt) > time.Hour || strings.Contains(string(data), "stablgo-test-only") || strings.Contains(s.Source, "stablgo-test-only") {
 			t.Errorf("server %d: %d tables, %s, %s", i, len(s.Tables), s.CapturedAt, s.Source)
 		}
-		if _, _, err := Fetch(context.Background(), strings.Replace(url, "stablgo-test-only", "wrong", 1), 0); err == nil || strings.Contains(err.Error(), "wrong") {
+		if !strings.Contains(url, "stablgo-test-only") {
+			t.Log("no password to get wrong")
+		} else if _, _, err := Fetch(context.Background(), strings.Replace(url, "stablgo-test-only", "wrong", 1), 0); err == nil || strings.Contains(err.Error(), "wrong") {
 			t.Errorf("server %d with a wrong password: %v", i, err)
 		} else {
 			t.Log(err)

@@ -15,6 +15,18 @@ PostgreSQL 18 is understood, not only read:
 - A generated fix is only offered if it reads back as the statement it was made
   from.
 
+New: `--trace` runs the migrations on an empty PostgreSQL (Docker, an installed
+one, or a server you name) and compares its locks, table reads and rewrites with
+the analysis.
+
+- New rules `lock.seen-on-server`, for locks that no text shows, and
+  `process.fails-on-server`, for statements that PostgreSQL refuses.
+- The analysis itself was compared with PostgreSQL 17 on 11,500 statements of
+  seven public projects. That found and fixed three gaps: a type change also
+  locks the tables with a foreign key to the column, table names with a dot in
+  them, and the order of Prisma, Atlas, dbmate and Supabase migrations, which
+  those tools compare as text.
+
 stablgo finds out more by itself:
 
 - The PostgreSQL version comes from the project if you don't give one: from

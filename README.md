@@ -105,6 +105,29 @@ Use the production database. If not one table has 10,000 rows, stablgo takes the
 numbers for a development database and doesn't call anything harmless because of
 them. Without a database, write the sizes into the config.
 
+## Try it on a real server
+
+Some locks can't be seen in the text: a function that alters a table, or a `DO`
+block that builds its commands. With `--trace`, stablgo starts an empty
+PostgreSQL, runs your migrations there and reads which locks each statement took
+and which tables it read or rewrote:
+
+```sh
+stablgo db/migrations --base main --trace
+```
+
+- Without anything else it uses Docker, or the PostgreSQL that is installed. The
+  server only listens on this computer and is removed afterwards.
+- `--trace-server pgvector/pgvector:pg17` uses another image. Images of known
+  projects are found in your compose file.
+- With a URL in `STABLGO_TRACE_URL` it makes a database of its own on that server
+  and drops it at the end. Don't use a production server.
+- What the server did decides: a lock nobody could see becomes a finding, a
+  statement that fails is reported with PostgreSQL's message.
+
+This runs the SQL of your migrations, so use it only for migrations you trust. A
+pull request can't switch it on: the config file has no setting for it.
+
 ## Accepting a finding
 
 ```sql
@@ -146,7 +169,7 @@ ignore:
 
 - A `DO` block that runs one fixed command, as Drizzle writes its foreign keys,
   is checked like the command itself. Other blocks are marked for a check by
-  hand.
+  hand; `--trace` shows what they do.
 - Folders named `testdata`, `node_modules` and `vendor` are left out.
 - Prisma runs a migration's statements together up to 7.3 and one by one since
   7.4. stablgo reads the version from `node_modules`, the lock file or

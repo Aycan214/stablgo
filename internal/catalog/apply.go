@@ -150,7 +150,7 @@ func (c *Catalog) addColumn(t *Table, d *pg.ColumnDef, file string) {
 		col.NotNull, col.Default = true, true
 	}
 	t.Columns[d.GetColname()] = col
-	for _, k := range d.GetConstraints() {
+	for _, k := range ColumnConstraints(d) {
 		switch k.GetConstraint().GetContype() {
 		case pg.ConstrType_CONSTR_DEFAULT, pg.ConstrType_CONSTR_IDENTITY, pg.ConstrType_CONSTR_GENERATED:
 			col.Default = true
@@ -167,7 +167,7 @@ func ConstraintName(table string, cols []string, k *pg.Constraint) string {
 		return k.GetConname()
 	}
 	suffix := map[pg.ConstrType]string{pg.ConstrType_CONSTR_FOREIGN: "fkey", pg.ConstrType_CONSTR_NOTNULL: "not_null", pg.ConstrType_CONSTR_UNIQUE: "key", pg.ConstrType_CONSTR_PRIMARY: "pkey", pg.ConstrType_CONSTR_CHECK: "check", pg.ConstrType_CONSTR_EXCLUSION: "excl"}[k.GetContype()]
-	parts := []string{table[strings.LastIndexByte(table, '.')+1:]}
+	parts := []string{table[strings.IndexByte(table, '.')+1:]}
 	switch k.GetContype() {
 	case pg.ConstrType_CONSTR_PRIMARY:
 	case pg.ConstrType_CONSTR_CHECK:
@@ -206,6 +206,27 @@ func ConstraintColumns(k *pg.Constraint, column []string) []string {
 	return Strings(k.GetKeys())
 }
 
+// ColumnConstraints returns the constraints in a column's definition. There the
+// parser keeps NOT ENFORCED apart from the constraint it belongs to.
+func ColumnConstraints(d *pg.ColumnDef) []*pg.Node {
+	list := d.GetConstraints()
+	for i, n := range list {
+		if n.GetConstraint().GetContype() != pg.ConstrType_CONSTR_ATTR_NOT_ENFORCED {
+			continue
+		}
+		for j := i - 1; j >= 0; j-- {
+			if k := list[j].GetConstraint(); enforceable(k) {
+				k = proto.Clone(k).(*pg.Constraint)
+				k.IsEnforced = false
+				list = slices.Clone(list)
+				list[j] = &pg.Node{Node: &pg.Node_Constraint{Constraint: k}}
+				break
+			}
+		}
+	}
+	return list
+}
+
 // enforceable reports whether a constraint can be NOT ENFORCED at all. For the
 // others the parser leaves the field empty.
 func enforceable(k *pg.Constraint) bool {
@@ -238,13 +259,13 @@ func (c *Catalog) addConstraint(t *Table, k *pg.Constraint, column []string, fil
 	case pg.ConstrType_CONSTR_CHECK:
 		kept.NotNull = notNullColumns(k.GetRawExpr())
 	case pg.ConstrType_CONSTR_FOREIGN:
-		kept.References = c.Name(k.GetPktable())
+		kept.References, kept.RefColumns = c.Name(k.GetPktable()), Strings(k.GetPkAttrs())
 	case pg.ConstrType_CONSTR_PRIMARY, pg.ConstrType_CONSTR_UNIQUE, pg.ConstrType_CONSTR_EXCLUSION:
-		schema := t.Name[:strings.LastIndexByte(t.Name, '.')+1]
+		schema := t.Name[:strings.IndexByte(t.Name, '.')+1]
 		if using := k.GetIndexname(); using != "" {
 			if i := c.indexes[schema+using]; i != nil {
 				cols = i.Columns
-				kept.Columns = cols
+				kept.Columns = slices.Clone(cols)
 				c.dropIndex(i.Name)
 			}
 			if k.GetConname() == "" {
@@ -379,7 +400,7 @@ func (c *Catalog) alterTable(s *pg.AlterTableStmt, file string) {
 
 func (c *Catalog) createIndex(s *pg.IndexStmt, file string) {
 	table := c.Name(s.GetRelation())
-	schema := table[:strings.LastIndexByte(table, '.')+1]
+	schema := table[:strings.IndexByte(table, '.')+1]
 	i := &Index{Table: table, CreatedIn: file, Unique: s.GetUnique()}
 	i.Plain = s.GetAccessMethod() == "btree" && s.GetWhereClause() == nil && len(s.GetIndexIncludingParams()) == 0
 	for _, p := range s.GetIndexParams() {
@@ -441,7 +462,7 @@ func (c *Catalog) rename(s *pg.RenameStmt) {
 		return
 	}
 	name := c.Name(s.GetRelation())
-	schema := name[:strings.LastIndexByte(name, '.')+1]
+	schema := name[:strings.IndexByte(name, '.')+1]
 	switch s.GetRenameType() {
 	case pg.ObjectType_OBJECT_TABLE, pg.ObjectType_OBJECT_MATVIEW:
 		if i := c.indexes[name]; i != nil { // ALTER TABLE also renames indexes
@@ -468,6 +489,14 @@ func (c *Catalog) rename(s *pg.RenameStmt) {
 		}
 		for _, k := range t.Constraints {
 			swap(k.NotNull)
+			swap(k.Columns)
+		}
+		for _, other := range c.tables {
+			for _, k := range other.Constraints {
+				if k.References == name {
+					swap(k.RefColumns)
+				}
+			}
 		}
 		for _, i := range c.Indexes(name) {
 			swap(i.Columns)

@@ -37,8 +37,17 @@ func VersionOf(f File) string {
 	return ""
 }
 
-// CompareVersions orders two versions: 2 before 10, 1.9 before 1.10.
-func CompareVersions(a, b string) int { return natural(a, b) }
+// textOrder names the tools that compare versions as text, where
+// 20250520123737 runs before 20250625.
+var textOrder = map[string]bool{"prisma": true, "atlas": true, "dbmate": true, "supabase": true}
+
+// CompareVersions orders two versions of a tool: 2 before 10, 1.9 before 1.10.
+func CompareVersions(tool, a, b string) int {
+	if textOrder[tool] {
+		return strings.Compare(a, b)
+	}
+	return natural(a, b)
+}
 
 // Folder is where a file's siblings are: migrations of one project that share
 // a version sequence.
@@ -120,4 +129,32 @@ func journalTags(path string) []string {
 		tags = append(tags, e.Tag)
 	}
 	return tags
+}
+
+// sortForTools puts the files of one folder into the order of its tool. Most
+// tools compare numbers, which is how the files come in. Some compare the names
+// as text, where 20250625_x runs after 20250520123737_y. Drizzle goes by its
+// journal.
+func sortForTools(files []File) {
+	for from := 0; from < len(files); {
+		dir, tool, to := Folder(files[from]), files[from].Tool, from+1
+		for to < len(files) && files[to].Tool == tool && Folder(files[to]) == dir {
+			to++
+		}
+		group := files[from:to]
+		switch {
+		case textOrder[tool]:
+			slices.SortStableFunc(group, func(a, b File) int { return strings.Compare(a.Abs, b.Abs) })
+		case tool == "drizzle":
+			tags := journalTags(filepath.Join(dir, "meta", "_journal.json"))
+			place := func(f File) int {
+				if i := slices.Index(tags, strings.TrimSuffix(filepath.Base(f.Abs), ".sql")); i >= 0 {
+					return i
+				}
+				return len(tags)
+			}
+			slices.SortStableFunc(group, func(a, b File) int { return place(a) - place(b) })
+		}
+		from = to
+	}
 }

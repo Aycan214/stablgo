@@ -81,3 +81,31 @@ func TestNaturalOrder(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// Every tool has its own idea of what comes first.
+func TestOrderByTool(t *testing.T) {
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"Prisma compares names as text": {map[string]string{"migration_lock.toml": `provider = "postgresql"`,
+			"20250625_b/migration.sql": "SELECT 2", "20250520123737_a/migration.sql": "SELECT 1"}, "SELECT 1,SELECT 2"},
+		"goose compares numbers": {map[string]string{"20250625_a.sql": "-- +goose Up\nSELECT 1", "20250520123737_b.sql": "-- +goose Up\nSELECT 2"}, "SELECT 1,SELECT 2"},
+		"dbmate compares text":   {map[string]string{"10_a.sql": "-- migrate:up\nSELECT 1", "9_b.sql": "-- migrate:up\nSELECT 2"}, "SELECT 1,SELECT 2"},
+		"Drizzle has a journal": {map[string]string{"meta/_journal.json": `{"dialect":"postgresql","entries":[{"idx":0,"tag":"0001_b"},{"idx":1,"tag":"0000_a"}]}`,
+			"0000_a.sql": "SELECT 2", "0001_b.sql": "SELECT 1"}, "SELECT 1,SELECT 2"},
+	} {
+		set, err := Load(project(t, c.files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range set.Files {
+			lines := strings.Split(strings.TrimSpace(f.SQL), "\n")
+			got = append(got, lines[len(lines)-1])
+		}
+		if s := strings.Join(got, ","); s != c.want {
+			t.Errorf("%s: %s, want %s", name, s, c.want)
+		}
+	}
+}

@@ -110,6 +110,16 @@
       "description": "Komut, sonraki bir PostgreSQL sürümüyle gelen bir özelliği kullanıyor. Sizin sunucularınızda hata verir ve migration'da ondan sonra gelen hiçbir şey çalışmaz.",
       "remediation": "Önce sunucuyu yükseltin ya da komutu kendi sürümünüzün bildiği biçimde yazın."
     },
+    "lock.seen-on-server": {
+      "title": "Komut, metninden anlaşılmayan bir kilit alıyor",
+      "description": "Komut gerçek bir sunucuda, metninden anlaşılmayan bir tabloyu kilitledi; örneğin bir fonksiyon, DO bloğu ya da trigger üzerinden. O tablodaki sorgular transaction bitene kadar bekler.",
+      "remediation": "Komutun neyi çalıştırdığına bakın. Kilidi gerektiren kısmı ayrı bir migration'a alın ve lock_timeout ayarlayın."
+    },
+    "process.fails-on-server": {
+      "title": "PostgreSQL bu komutu reddediyor",
+      "description": "Migration'lar boş bir test sunucusunda buraya kadar çalıştı; PostgreSQL bu komuta hatayla cevap verdi. Canlıya alırken de burada durur.",
+      "remediation": "PostgreSQL'in cevabını okuyup komutu düzeltin."
+    },
     "lock.attach-partition-scan": {
       "title": "Partition eklenirken mevcut satırlar kilit altında okunuyor",
       "description": "ATTACH PARTITION, partition'ın bütün satırlarını ACCESS EXCLUSIVE kilidi altında kontrol eder. Default partition varsa PostgreSQL onun da bütün satırlarını aynı şekilde kontrol eder; yeni partition boş olsa bile.",

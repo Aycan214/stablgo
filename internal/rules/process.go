@@ -216,7 +216,7 @@ func (n *Names) Check(file sources.File) []scanner.Finding {
 		return out
 	}
 	for _, o := range slices.Backward(siblings[at+1:]) {
-		if !n.changed(o.file) && sources.CompareVersions(o.version, version) > 0 {
+		if !n.changed(o.file) && sources.CompareVersions(file.Tool, o.version, version) > 0 {
 			add(versionConflict, i18n.Tf("version %s is older than %s, which is already merged", version, o.file.Path), confidence)
 			break
 		}

@@ -246,7 +246,7 @@ func (b *builder) createTable(s *pg.CreateStmt) {
 	}
 	for _, e := range s.GetTableElts() {
 		reference(e.GetConstraint())
-		for _, k := range e.GetColumnDef().GetConstraints() {
+		for _, k := range catalog.ColumnConstraints(e.GetColumnDef()) {
 			reference(k.GetConstraint())
 		}
 	}
@@ -420,7 +420,18 @@ func (b *builder) subcommand(s *pg.AlterTableStmt, t *catalog.Table, name string
 		indexed := slices.ContainsFunc(b.cat.Indexes(name), func(i *catalog.Index) bool { return slices.Contains(i.Columns, cmd.GetName()) })
 		work, reason, unsure := typeChange(t.Columns[cmd.GetName()], cmd.GetDef().GetColumnDef(), cmd.GetName(), indexed)
 		op := map[Work]string{Rewrite: "alter-table.alter-type-rewrite", Build: "alter-table.alter-type-reindex", Instant: "alter-table.alter-type-in-place"}[work]
-		a := b.add(op, name)
+		// Foreign keys on both sides are dropped and made again.
+		others := referenced(t, cmd.GetName())
+		for _, other := range b.cat.ReferencedByColumn(name, cmd.GetName(), false) {
+			others = append(others, target{"referencing", other})
+		}
+		a := b.addWith(b.add(op, name), others...)
+		checked := b.cat.ReferencedByColumn(name, cmd.GetName(), true)
+		for i := range a.Effects {
+			if e := &a.Effects[i]; e.Role == "referencing" && !slices.Contains(checked, e.Object) {
+				e.Work = Instant
+			}
+		}
 		a.Reason, a.Unsure = reason, unsure
 	case pg.AlterTableType_AT_AddConstraint:
 		b.addConstraint(t, name, cmd.GetDef().GetConstraint(), nil, true)
@@ -544,7 +555,7 @@ func (b *builder) addColumn(t *catalog.Table, name string, d *pg.ColumnDef) {
 	if constrained, _ := b.cat.DomainHasConstraints(typ); constrained {
 		reason = i18n.Tf("the domain %s has constraints", typ.Name)
 	}
-	for _, node := range d.GetConstraints() {
+	for _, node := range catalog.ColumnConstraints(d) {
 		k := node.GetConstraint()
 		switch k.GetContype() {
 		case pg.ConstrType_CONSTR_IDENTITY:
@@ -570,7 +581,7 @@ func (b *builder) addColumn(t *catalog.Table, name string, d *pg.ColumnDef) {
 	}
 	a := b.add(op, name)
 	a.Name, a.Reason, a.Unsure = d.GetColname(), reason, unsure
-	for _, node := range d.GetConstraints() {
+	for _, node := range catalog.ColumnConstraints(d) {
 		b.addConstraint(t, name, node.GetConstraint(), []string{d.GetColname()}, def != nil && !def.GetAConst().GetIsnull())
 	}
 }
@@ -607,7 +618,7 @@ func (b *builder) addConstraint(t *catalog.Table, name string, k *pg.Constraint,
 		case k.GetIndexname() == "":
 			a = b.add("alter-table.add-primary-key", name)
 		default:
-			index := b.cat.Index(name[:strings.LastIndexByte(name, '.')+1] + k.GetIndexname())
+			index := b.cat.Index(name[:strings.IndexByte(name, '.')+1] + k.GetIndexname())
 			nullable := index == nil || slices.ContainsFunc(index.Columns, func(c string) bool {
 				col := t.Columns[c]
 				return (col == nil || !col.NotNull) && !t.ProvesNotNull(c)

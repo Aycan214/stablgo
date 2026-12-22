@@ -92,10 +92,13 @@ func (c Config) WithDatabase(name string) Config {
 
 // Conn is a connection. It is not safe for concurrent use.
 type Conn struct {
-	net  net.Conn
-	r    *bufio.Reader
-	PID  int // the server process
-	stop func() bool
+	net net.Conn
+	r   *bufio.Reader
+	PID int // the server process
+	// Status is the transaction after the last query: 'I' for none, 'T' for an
+	// open one, 'E' for one that failed.
+	Status byte
+	stop   func() bool
 }
 
 // Error is what the server answered.
@@ -227,6 +230,7 @@ func (c *Conn) login(cfg Config, encrypted bool) error {
 			if auth != nil && !auth.done {
 				return errors.New("the server skipped a step of the sign-in")
 			}
+			c.Status = 'I'
 			return nil
 		case 'R':
 			if len(body) < 4 {
@@ -429,6 +433,9 @@ func (c *Conn) Query(sql string) ([][]string, error) {
 				return rows, err
 			}
 		case 'Z':
+			if len(body) == 1 {
+				c.Status = body[0]
+			}
 			return rows, failed
 		}
 	}

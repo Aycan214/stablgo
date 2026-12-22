@@ -19,6 +19,7 @@ import (
 	"github.com/Aycan214/stablgo/internal/sources"
 	"github.com/Aycan214/stablgo/internal/sqlparse"
 	"github.com/Aycan214/stablgo/internal/stats"
+	"github.com/Aycan214/stablgo/internal/trace"
 )
 
 // PostgreSQL versions a project can target.
@@ -48,6 +49,8 @@ type Options struct {
 	Ignore ignore.Options
 	// Stats knows how big the tables are; nil if nobody said.
 	Stats *stats.Stats
+	// Trace is what a real server did with the statements, nil if none ran them.
+	Trace *trace.Result
 	Now   time.Time // for the age of the statistics; zero means now
 }
 
@@ -121,6 +124,9 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 	}
 	if s := opts.Stats; s != nil {
 		describeStats(rep, s, cmp.Or(opts.Now, time.Now()))
+	}
+	if t := opts.Trace; t != nil {
+		describeTrace(rep, t)
 	}
 	versionKnown := rep.Postgres.TargetVersion != ""
 	if s := set.Server; !versionKnown && s.Major >= MinPostgres && s.Major <= MaxPostgres {
@@ -215,6 +221,13 @@ func Run(ctx context.Context, set sources.Set, opts Options) (*scanner.Report, e
 			rep.Coverage.Analyzed++
 			findings, effects := checker.Check(i)
 			stmt.Effects = effects
+			if tried := opts.Trace.Of(file.Path, i); tried.Ran || tried.Err != nil {
+				stmt.Trace = &scanner.Traced{Locks: tried.Locks}
+				if tried.Err != nil {
+					stmt.Trace.Error = secrets.Redact(tried.Err.Error())
+				}
+				findings = checker.Observe(findings, effects, opts.Trace.Version, tried)
+			}
 			for _, f := range findings {
 				keep(f)
 			}
@@ -263,6 +276,23 @@ func describeStats(rep *scanner.Report, s *stats.Stats, now time.Time) {
 	}
 	if n := len(s.InvalidIndexes); n > 0 {
 		rep.Notes = append(rep.Notes, i18n.Tf("The database has %d invalid index(es) from a concurrent build that failed; drop them: %s", n, strings.Join(s.InvalidIndexes[:min(n, 5)], ", ")))
+	}
+}
+
+// describeTrace notes which server ran the migrations and what it lacked.
+func describeTrace(rep *scanner.Report, t *trace.Result) {
+	ran, failed := t.Ran()
+	rep.Trace = &scanner.Trace{Server: t.Server, Version: t.Version, Statements: ran, Failed: failed, HistoryFailed: t.HistoryFailed, Missing: t.Missing}
+	rep.Notes = append(rep.Notes, i18n.Tf("%d statement(s) ran on a test server with PostgreSQL %s (%s)", ran, t.Version, t.Server))
+	if len(t.Missing) > 0 {
+		note := i18n.Tf("The test server lacks: %s. Give a server that has it with --trace-server", strings.Join(t.Missing, ", "))
+		if image := t.ImageWithMissing(); image != "" {
+			note += i18n.Tf(", e.g. %s", image)
+		}
+		rep.Notes = append(rep.Notes, note)
+	}
+	if t.HistoryFailed > 0 {
+		rep.Notes = append(rep.Notes, i18n.Tf("%d statement(s) of earlier migrations failed on the empty test server, so later errors there may have the same cause", t.HistoryFailed))
 	}
 }
 

@@ -13,6 +13,9 @@ import (
 type Server struct {
 	Major int    // 0 if no file says it
 	From  string // the file, for the report
+	// Image is the Docker image it runs, if it is a common one. It has the
+	// extensions that the project needs.
+	Image string
 	// Others lists files next to it that name another version.
 	Others []string
 }
@@ -74,8 +77,8 @@ func onDiskNow(p string) bool {
 
 func oldest(dir string, patterns []string) Server {
 	type found struct {
-		major int
-		path  string
+		named
+		path string
 	}
 	var all []found
 	for _, pattern := range patterns {
@@ -89,8 +92,8 @@ func oldest(dir string, patterns []string) Server {
 			if err != nil {
 				continue
 			}
-			for _, major := range versionsIn(filepath.Base(p), string(data)) {
-				all = append(all, found{major, Display(p)})
+			for _, v := range versionsIn(filepath.Base(p), string(data)) {
+				all = append(all, found{v, Display(p)})
 			}
 		}
 	}
@@ -99,6 +102,12 @@ func oldest(dir string, patterns []string) Server {
 	}
 	least := slices.MinFunc(all, func(a, b found) int { return a.major - b.major })
 	out := Server{Major: least.major, From: least.path}
+	for _, f := range all {
+		// An image with extensions says more than the plain one.
+		if f.major == least.major && f.image != "" && (out.Image == "" || !strings.Contains(out.Image, "/") && strings.Contains(f.image, "/")) {
+			out.Image = f.image
+		}
+	}
 	for _, f := range all {
 		if other := f.path + " (" + strconv.Itoa(f.major) + ")"; f.major != least.major && !slices.Contains(out.Others, other) {
 			out.Others = append(out.Others, other)
@@ -118,12 +127,16 @@ func globQuote(dir string) string {
 var (
 	// An image: registry/owner/name:tag, where the tag may be ${VERSION:-16}
 	// or a value of a CI matrix.
-	image = regexp.MustCompile(`(?i)(?:^|[\s"'=/])(postgres|postgresql|postgis|timescaledb|timescaledb-ha|pgvector|pgvecto-rs|vchord-postgres|paradedb):(\$\{\{[^}]+\}\}|\$\{[^}]+\}|[\w.-]+)([\w.-]*)`)
+	image = regexp.MustCompile(`(?i)(?:^|[\s"'=])((?:[\w.-]+(?::\d+)?/)*)(postgres|postgresql|postgis|timescaledb|timescaledb-ha|pgvector|pgvecto-rs|vchord-postgres|paradedb):(\$\{\{[^}]+\}\}|\$\{[^}]+\}|[\w.-]+)([\w.-]*)`)
 	// numbered images have PostgreSQL's version first; the others say pg16.
-	numbered   = map[string]bool{"postgres": true, "postgresql": true, "postgis": true}
+	numbered = map[string]bool{"postgres": true, "postgresql": true, "postgis": true}
+	// owners publish images that work like the official one. Others are never
+	// started, because a pull request can write any name into a file.
+	owners     = regexp.MustCompile(`^(?:docker\.io/)?(?:library/|postgis/|pgvector/|timescale/|paradedb/)?$|^ghcr\.io/immich-app/$`)
 	firstMajor = regexp.MustCompile(`^v?(\d{1,2})(?:[.\-_]|$)`)
 	pgMajor    = regexp.MustCompile(`(?i)(?:^|[.\-_])pg(\d{2})(?:[.\-_]|$)`)
 	fallback   = regexp.MustCompile(`^\$\{\w+:?-([^}]*)\}$`)
+	plainTag   = regexp.MustCompile(`^[\w][\w.-]*$`)
 	matrixName = regexp.MustCompile(`matrix\.([\w-]+)`)
 
 	supabaseMajor = regexp.MustCompile(`(?m)^[ \t]*major_version[ \t]*=[ \t]*"?(\d{2})\b`)
@@ -135,14 +148,21 @@ var (
 	hashComment   = regexp.MustCompile(`(?m)^[ \t]*(?:#|//).*$|[ \t]#.*$`)
 )
 
+// named is a version in a file, and the image it is the version of.
+type named struct {
+	major int
+	image string
+}
+
 // versionsIn returns the PostgreSQL major versions a file names.
-func versionsIn(name, text string) []int {
+func versionsIn(name, text string) []named {
 	text = hashComment.ReplaceAllString(text, "")
-	var out []int
+	var out []named
+	from := ""
 	add := func(matches [][]string) {
 		for _, m := range matches {
-			if v, err := strconv.Atoi(m[1]); err == nil && v >= 9 && !slices.Contains(out, v) {
-				out = append(out, v)
+			if v, err := strconv.Atoi(m[1]); err == nil && v >= 9 && !slices.Contains(out, named{v, from}) {
+				out = append(out, named{v, from})
 			}
 		}
 	}
@@ -162,16 +182,19 @@ func versionsIn(name, text string) []int {
 		add(toolVersions.FindAllStringSubmatch(text, -1))
 	default:
 		for _, m := range image.FindAllStringSubmatch(text, -1) {
-			tags := []string{m[2] + m[3]}
-			if f := fallback.FindStringSubmatch(m[2]); f != nil {
-				tags = []string{f[1] + m[3]}
-			} else if x := matrixName.FindStringSubmatch(m[2]); x != nil {
+			tags := []string{m[3] + m[4]}
+			if f := fallback.FindStringSubmatch(m[3]); f != nil {
+				tags = []string{f[1] + m[4]}
+			} else if x := matrixName.FindStringSubmatch(m[3]); x != nil {
 				tags = matrixValues(text, x[1])
 			}
 			for _, tag := range tags {
+				if from = ""; owners.MatchString(strings.ToLower(m[1])) && plainTag.MatchString(tag) {
+					from = strings.ToLower(m[1]+m[2]) + ":" + tag
+				}
 				if v := pgMajor.FindAllStringSubmatch(tag, 1); v != nil {
 					add(v)
-				} else if numbered[strings.ToLower(m[1])] {
+				} else if numbered[strings.ToLower(m[2])] {
 					add(firstMajor.FindAllStringSubmatch(tag, 1))
 				}
 			}

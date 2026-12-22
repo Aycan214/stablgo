@@ -128,6 +128,8 @@ func runCheck(ctx context.Context, args []string) int {
 	baselinePath := fs.String("baseline", "", "Previous stablgo JSON report: known findings are marked and don't fail the gate")
 	statsFile := fs.String("stats-file", "", "Table sizes from `stablgo stats`, so findings on small tables count less and on large ones more")
 	dbURL := fs.String("db-url", "", "Read the table sizes from this database (read-only); better set STABLGO_DB_URL, which stays out of the shell history")
+	tryIt := fs.Bool("trace", false, "Also run the migrations on an empty test server (Docker or an installed PostgreSQL) and compare its locks with the analysis; use it only for migrations you trust")
+	traceServer := fs.String("trace-server", "", "Server for --trace: docker, local, a Docker image, or a postgres:// URL, better in STABLGO_TRACE_URL; there it uses a database of its own and drops it")
 	htmlPath := fs.String("html", "", "Write a standalone HTML report to this file")
 	outputFormat := fs.String("output-format", "", "Comma-separated report formats: json,sarif,markdown,junit,html,gitlab (Code Quality),github (annotations, to stdout)")
 	outputFile := fs.String("output-file", "", "File for a single --output-format, or '-' for stdout")
@@ -255,6 +257,13 @@ func runCheck(ctx context.Context, args []string) int {
 			return fail("--base: %v", err)
 		}
 		opts.Changed, opts.Edited = changes.All, changes.Edited
+	}
+	if *tryIt {
+		if opts.Trace, err = tryMigrations(ctx, *traceServer, set, opts); err != nil {
+			return fail("--trace: %v", err)
+		}
+	} else if *traceServer != "" {
+		return fail("--trace-server only works with --trace")
 	}
 	rep, err := analyze.Run(ctx, set, opts)
 	if err != nil {

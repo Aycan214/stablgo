@@ -134,6 +134,11 @@ var (
 		"The statement uses something that a later PostgreSQL version introduced. On your servers it fails, and everything after it in the migration doesn't run.",
 		"Upgrade the server first, or write it in a way that your version knows.",
 		"release.html", []string{"fails"}, nil)
+	failsOnServer = define(scanner.CategoryProcess, "fails-on-server", scanner.SeverityCritical,
+		"PostgreSQL refuses this statement",
+		"The migrations ran on an empty test server up to here, and PostgreSQL answered this statement with an error. In a deploy it would stop there.",
+		"Read PostgreSQL's answer and correct the statement.",
+		"errcodes-appendix.html", []string{"fails"}, nil)
 	psqlMeta = define(scanner.CategoryProcess, "psql-meta-command", scanner.SeverityHigh,
 		"Command only works in psql",
 		"Commands that start with a backslash belong to the psql program and are not SQL. Migration tools send them to PostgreSQL, which answers with a syntax error.",
@@ -148,7 +153,7 @@ var perfRules = []scanner.Rule{fkWithoutIndex, duplicateIndex, jsonNotJsonb, lar
 var designRules = []scanner.Rule{preferTimestamptz, preferBigintPK, preferIdentity, optIn(preferText), banChar, moneyType, tableWithoutPK, unloggedTable,
 	identifierTooLong, identifierNeedsQuotes}
 
-var processRules = []scanner.Rule{Unanalyzable, dynamicSQL, transactionNesting, uncommittedTransaction, editedAfterMerge, versionConflict, fileSkipped, needsNewer, psqlMeta}
+var processRules = []scanner.Rule{Unanalyzable, dynamicSQL, transactionNesting, uncommittedTransaction, editedAfterMerge, versionConflict, fileSkipped, needsNewer, failsOnServer, psqlMeta}
 
 // optIn marks a rule that runs only when the project asks for it.
 func optIn(r scanner.Rule) scanner.Rule {

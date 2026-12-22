@@ -53,6 +53,11 @@ var (
 		"Add it as NOT VALID, which is instant, and validate it in a later migration. VALIDATE CONSTRAINT lets reads and writes continue.",
 		"sql-altertable.html#SQL-ALTERTABLE-DESC-ADD-TABLE-CONSTRAINT", []string{"blocks-reads", "blocks-writes", "scan"},
 		ids{"squawk": "constraint-missing-not-valid", "eugene": "E1", "pg-migration-lint": "PGM015", "strong_migrations": "add_check_constraint", "atlas": "PG305"})
+	seenOnServer = lock("seen-on-server", scanner.SeverityHigh,
+		"Statement takes a lock that it doesn't show",
+		"On a real server the statement locked a table that can't be told from its text, for example through a function, a DO block or a trigger. Queries on that table wait until the transaction ends.",
+		"Look at what the statement runs. Move the part that needs the lock into a migration of its own and set a lock_timeout.",
+		"explicit-locking.html", []string{"blocks-reads", "blocks-writes"}, nil)
 	enforceConstraint = lock("constraint-enforced-in-one-step", scanner.SeverityHigh,
 		"Constraint is enforced and checked in one step",
 		"ALTER CONSTRAINT … ENFORCED checks every existing row under an ACCESS EXCLUSIVE lock on the table, and writes to the referenced table wait as well.",
@@ -162,7 +167,7 @@ var (
 		"sql-altertype.html#SQL-ALTERTYPE-NOTES", []string{"fails"}, nil)
 )
 
-var lockRules = []scanner.Rule{enforceConstraint, indexNotConcurrent, dropIndexNotConcurrent, reindexNotConcurrent, concurrentInTransaction, concurrentInMultiStatement,
+var lockRules = []scanner.Rule{enforceConstraint, seenOnServer, indexNotConcurrent, dropIndexNotConcurrent, reindexNotConcurrent, concurrentInTransaction, concurrentInMultiStatement,
 	fkNotValid, checkNotValid, setNotNull, uniqueWithoutIndex, primaryKeyWithoutIndex, exclusionConstraint, typeChangeRewrite, volatileDefault,
 	generatedOrIdentity, missingLockTimeout, concurrentStatementTimeout, longHold, vacuumFull, repackNotConcurrent, attachPartitionScan, detachPartition,
 	refreshMatview, tableRewriteOther, explicitLockTable, enumAddValue}

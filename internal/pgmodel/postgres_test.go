@@ -51,6 +51,9 @@ CREATE TABLE events_1 PARTITION OF events FOR VALUES FROM ('2026-01-01') TO ('20
 CREATE TABLE events_2 (id bigint, at date NOT NULL);
 CREATE TABLE events_3 (id bigint, at date NOT NULL, CONSTRAINT fits CHECK (at >= '2026-03-01' AND at < '2026-04-01'));
 CREATE TABLE lines (id bigint, order_id bigint REFERENCES orders (id));
+CREATE TABLE codes (code varchar(10) PRIMARY KEY, label varchar(10));
+CREATE TABLE coded (id bigint, code varchar(10) REFERENCES codes);
+CREATE INDEX coded_code ON coded (code);
 CREATE TABLE kinds (t time(3), z timestamptz(3), bits varbit(8), addr cidr, fixed char(5), list text[], doc json, day date, gap interval);
 CREATE INDEX child_words ON child USING gin (to_tsvector('simple', c));
 CREATE INDEX child_sum ON child ((a + b));
@@ -73,6 +76,8 @@ CREATE TABLE modern (id bigint, half int, twice int GENERATED ALWAYS AS (half * 
 `
 
 const liveRows = `
+INSERT INTO codes SELECT g, g FROM generate_series(1, 1000) g;
+INSERT INTO coded SELECT g, g FROM generate_series(1, 1000) g;
 INSERT INTO users SELECT g, 'a' || g, 'n', 1, 'x', 'n' FROM generate_series(1, 1000) g;
 INSERT INTO orders (id, user_id, buyer_id, total, status, due, code, span) SELECT g, g, g, g, 's', now(), g, int4range(g, g + 1) FROM generate_series(1, 1000) g;
 INSERT INTO plain SELECT g, g, 'c' FROM generate_series(1, 1000) g;
@@ -198,8 +203,22 @@ var inTransaction = []liveCase{
 	{sql: "ALTER TABLE users ADD CONSTRAINT c CHECK (age < 9) NOT ENFORCED", since: 18},
 	{sql: "ALTER TABLE orders ADD CONSTRAINT c FOREIGN KEY (user_id) REFERENCES users (id) NOT ENFORCED", since: 18},
 	{sql: "ALTER TABLE modern ALTER CONSTRAINT modern_owner ENFORCED", since: 18},
+	{sql: "ALTER TABLE orders ADD COLUMN x int CHECK (x > 0) NOT ENFORCED", since: 18},
+	{sql: "ALTER TABLE orders ADD COLUMN x bigint DEFAULT 1 REFERENCES users (id) NOT ENFORCED", since: 18},
 	{sql: "ALTER TABLE orders ALTER CONSTRAINT orders_user NOT ENFORCED", since: 18},
 	{sql: "ALTER TABLE orders ADD CONSTRAINT c UNIQUE (id, span WITHOUT OVERLAPS)", since: 18},
+
+	{sql: "ALTER TABLE codes ALTER COLUMN code TYPE varchar(20)"},
+	{sql: "ALTER TABLE codes ALTER COLUMN code TYPE text"},
+	{sql: "ALTER TABLE codes ALTER COLUMN code TYPE text COLLATE \"C\""},
+	{sql: "ALTER TABLE codes ALTER COLUMN code TYPE varchar(5)"},
+	{sql: "ALTER TABLE codes ALTER COLUMN label TYPE text"},
+	{sql: "ALTER TABLE coded ALTER COLUMN code TYPE varchar(20)"},
+	{sql: "ALTER TABLE coded ALTER COLUMN code TYPE text COLLATE \"C\""},
+	{sql: "ALTER TABLE coded ALTER COLUMN code TYPE varchar(5)"},
+	{sql: "ALTER TABLE coded ALTER COLUMN id TYPE numeric"},
+	{sql: "ALTER TABLE users ALTER COLUMN id TYPE numeric"},
+	{sql: "ALTER TABLE orders ALTER COLUMN user_id TYPE int"},
 
 	{sql: "ALTER TABLE plain DISABLE TRIGGER touched"},
 	{sql: "ALTER TABLE plain ENABLE ALWAYS TRIGGER touched"},
