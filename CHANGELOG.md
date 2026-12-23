@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+Security: `--base` could start a program named in the git settings of the folder
+that is checked (`core.fsmonitor`, `diff.external`, a `filter`). Somebody could have
+sent you a folder with its `.git` prepared that way; a cloned repository has no such
+settings. stablgo now switches all of them off, and git fetches nothing.
+
 New: [`benchmarks/`](benchmarks/README.md), a comparison with 12 other tools, with
 the script that repeats it.
 
