@@ -22,6 +22,8 @@ projects, and then with 3,202 more of nine others, file by file. That led to:
 - Less than half the time: files are parsed ahead on all processors.
 - `CREATE INDEX IF NOT EXISTS` for an index that an earlier migration has created
   is no finding any more.
+- `design.prefer-bigint-pk` is a note (low) for `integer`: most tables never come near
+  2.1 billion rows. For `smallint`, which ends at 32,767, it stays medium.
 - `lock.concurrent-if-not-exists` is a note (low) and no longer an alarm, and so is
   a `json` column in a table that is only being created.
 - The fix for `CREATE INDEX IF NOT EXISTS` drops a broken index first.

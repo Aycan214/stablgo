@@ -69,7 +69,7 @@ var (
 		"Use timestamptz. It takes the same 8 bytes.",
 		"datatype-datetime.html", []string{"design"},
 		ids{"squawk": "prefer-timestamp-tz", "pg-migration-lint": "PGM101"})
-	preferBigintPK = define(scanner.CategoryDesign, "prefer-bigint-pk", scanner.SeverityMedium,
+	preferBigintPK = define(scanner.CategoryDesign, "prefer-bigint-pk", scanner.SeverityLow,
 		"Primary key can run out of numbers",
 		"integer ends at about 2.1 billion, smallint at 32,767, and rolled-back inserts use up numbers too. After the last one every INSERT fails, and changing the type then rewrites the table while the app is down.",
 		"Use bigint.",

@@ -139,7 +139,11 @@ func (f *File) checkKeyType(columns []newColumn) {
 		small := slices.Contains([]string{"int2", "int4", "serial", "smallserial"}, c.typ.Name)
 		primary := constraint(c.def, pg.ConstrType_CONSTR_PRIMARY) || len(key) == 1 && key[0] == c.name
 		if small && primary && !slices.Contains(foreign, c.name) && !constraint(c.def, pg.ConstrType_CONSTR_FOREIGN) {
-			f.about(preferBigintPK, c.table, c.name, c.String()+" "+c.typ.String(), nil)
+			f.about(preferBigintPK, c.table, c.name, c.String()+" "+c.typ.String(), func(x *scanner.Finding) {
+				if strings.HasPrefix(c.typ.Name, "small") || c.typ.Name == "int2" {
+					x.Severity = scanner.SeverityMedium // 32,767 rows are soon there
+				}
+			})
 		}
 	}
 }
